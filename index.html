@@ -2801,7 +2801,8 @@
           // 같은 자릿수 대에 여러 객체가 겹치지 않도록 시각 스케일에 비례한 공간 오프셋 적용
           // 지금 척도에 맞는 것은 가운데에, 그보다 작은 것은 기준 고리 바깥 옆자리로 밀어낸다.
           // (예전에는 자기 반지름만큼만 비켜나서, 달이 지구 안에 묻히는 식으로 작은 것이 큰 것 속에 숨었다)
-          const side = Math.max(0, Math.min(1, -relExp / 0.3));
+          // 조금 더 큰 이웃(시리우스, 안드로메다 등)도 가운데에 겹치지 않게 자기 쪽 옆자리에서 기다린다
+          const side = Math.max(0, Math.min(1, relExp < 0 ? -relExp / 0.3 : relExp / 0.2));
           const d = obj._sideDir, dist = side * (this.BASE_VISUAL_SIZE * 1.22 + visualRadius);
           node.position.set(d.x * dist, d.y * dist, d.z * dist);
 
