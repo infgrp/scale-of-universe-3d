@@ -1,0 +1,3 @@
+tools/test_*.html
+tools/out*/
+tools/base.html

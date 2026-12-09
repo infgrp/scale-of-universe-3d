@@ -1,0 +1,2941 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>우주의 규모 3D — 플랑크 길이부터 관측 가능한 우주까지 (4K UHD)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Babylon.js Core & Post-Processing -->
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <!-- Google Fonts: Noto Sans KR & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #02040a;
+      font-family: 'Noto Sans KR', sans-serif;
+      color: #f1f5f9;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #renderCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      outline: none;
+    }
+    /* 글래스모피즘 HUD 패널 */
+    .glass-panel {
+      background: rgba(8, 13, 26, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+    .glass-chip {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .glass-chip:hover {
+      background: rgba(30, 41, 59, 0.92);
+      border-color: rgba(56, 189, 248, 0.55);
+      transform: translateY(-1px);
+    }
+    .glass-chip.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(99, 102, 241, 0.35));
+      border-color: #38bdf8;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+    }
+    /* 커스텀 로그 슬라이더 */
+    input[type="range"].scale-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(90deg,
+        #ec4899 0%,
+        #8b5cf6 18%,
+        #10b981 36%,
+        #06b6d4 54%,
+        #f59e0b 72%,
+        #ef4444 86%,
+        #6366f1 100%
+      );
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].scale-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #38bdf8;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.9), 0 2px 6px rgba(0, 0, 0, 0.6);
+      cursor: grab;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].scale-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+    input[type="range"].scale-slider::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.25);
+    }
+    /* 스크롤바 최소화 */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.5);
+      border-radius: 999px;
+    }
+    /* 3D 라벨 오버레이 */
+    .label-pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.15s ease;
+      will-change: left, top, opacity;
+    }
+    .label-pin:hover {
+      z-index: 40 !important;
+      transform: translate(-50%, -105%) scale(1.06);
+    }
+  </style>
+</head>
+<body>
+  <!-- 메인 4K WebGL2 캔버스 -->
+  <canvas id="renderCanvas"></canvas>
+
+  <!-- 3D 공간 투영 라벨 컨테이너 -->
+  <div id="labelsContainer" class="fixed inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+  <!-- 로딩 오버레이 -->
+  <div id="loadingScreen" style="position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#02040a" class="transition-opacity duration-700">
+    <div class="relative w-24 h-24 mb-6">
+      <div class="absolute inset-0 rounded-full border-2 border-sky-500/30 animate-ping"></div>
+      <div class="absolute inset-2 rounded-full border-t-2 border-sky-400 animate-spin"></div>
+      <div class="absolute inset-5 rounded-full border-b-2 border-indigo-400 animate-spin" style="animation-direction: reverse; animation-duration: 1.5s;"></div>
+      <div class="absolute inset-0 flex items-center justify-center font-mono-tech text-xs font-bold text-sky-300">10±35m</div>
+    </div>
+    <h1 class="text-2xl md:text-3xl font-black tracking-tight bg-gradient-to-r from-sky-300 via-indigo-200 to-purple-300 bg-clip-text text-transparent mb-2">
+      우주의 규모 3D (Scale of the Universe)
+    </h1>
+    <p id="loadingStatus" class="text-sm text-slate-400 font-medium">4K 프로시저럴 텍스처 및 3D 우주 구조 생성 중...</p>
+  </div>
+
+  <!-- 상단 HUD 헤더 -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- 좌측 타이틀 & 현재 스케일 지수 -->
+    <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3.5 pointer-events-auto">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9"></circle>
+          <ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-25 12 12)"></ellipse>
+          <circle cx="12" cy="12" r="2" fill="currentColor"></circle>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-sm md:text-base tracking-tight text-white">우주의 규모 3D</span>
+          <span class="text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">4K UHD</span>
+        </div>
+        <div class="text-[11px] text-slate-400 hidden sm:block">플랑크 길이(10⁻³⁵m) → 관측 가능한 우주(10²⁷m)</div>
+      </div>
+      <div class="h-7 w-px bg-slate-700/70 mx-1 hidden md:block"></div>
+      <div class="hidden md:flex flex-col">
+        <span class="text-[10px] uppercase tracking-wider text-slate-400">현재 시야 기준 척도</span>
+        <div class="flex items-baseline gap-2">
+          <span id="currentScaleExp" class="font-mono-tech text-base font-bold text-sky-300">10^+7.1 m</span>
+          <span id="currentScaleHuman" class="text-xs text-slate-300 font-medium">(약 12,742 km)</span>
+        </div>
+        <span id="ringInfo" class="text-[10px] text-sky-300/90">📏 아래 눈금자의 길이 = 10⁷ m</span>
+      </div>
+    </div>
+
+    <!-- 우측 모드 전환 & 화질/해상도 컨트롤 -->
+    <div class="flex items-center gap-2 pointer-events-auto flex-wrap">
+      <!-- 모드 전환 버튼: 자유 탐험 vs 3D 나란히 비교 -->
+      <div class="glass-panel rounded-2xl p-1 flex items-center gap-1">
+        <button id="btnModeExplore" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-sky-500 text-white shadow-md shadow-sky-500/30">
+          🌌 자유 3D 탐험
+        </button>
+        <button id="btnModeCompare" class="px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-slate-300 hover:text-white">
+          ⚖️ 3D 나란히 비교
+        </button>
+      </div>
+
+      <!-- 4K 화질 / 슈퍼샘플링 설정 -->
+      <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-2">
+        <div class="flex flex-col text-right">
+          <span class="text-[10px] text-slate-400 leading-tight">렌더링 해상도</span>
+          <span id="resolutionBadge" class="font-mono-tech text-[11px] font-semibold text-emerald-300 leading-tight">3840×2160</span>
+        </div>
+        <select id="qualitySelect" class="bg-slate-900/90 text-xs text-slate-200 border border-slate-700 rounded-lg px-2 py-1 outline-none focus:border-sky-400 cursor-pointer">
+          <option value="native">화면 해상도 그대로</option>
+          <option value="ultra">고화질 (1.33배 촘촘하게)</option>
+          <option value="standard">성능 우선 (낮은 해상도)</option>
+        </select>
+      </div>
+
+      <!-- 도움말 토글 -->
+      <button id="btnToggleHelp" class="glass-panel w-9 h-9 rounded-2xl flex items-center justify-center text-slate-300 hover:text-white hover:border-sky-400/50 transition" title="조작 안내">
+        ?
+      </button>
+    </div>
+  </header>
+
+  <!-- 3D 나란히 비교 모드 전용 상단/좌측 컨트롤 패널 -->
+  <section id="comparePanel" class="hidden fixed top-20 left-3 right-3 md:right-auto md:w-[440px] z-30 glass-panel rounded-2xl p-4 transition-all">
+    <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-2">
+        <span class="text-base">⚖️</span>
+        <h2 class="font-bold text-sm text-white">3D 입체 크기 비교 스튜디오</h2>
+      </div>
+      <span id="compareScaleNote" class="text-[11px] text-sky-300 font-medium">실제 비율 1:1 렌더링</span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3">
+      <div>
+        <label class="block text-[11px] text-slate-400 mb-1">좌측 기준 대상 (A)</label>
+        <select id="compareSelectA" class="w-full bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-sky-400"></select>
+      </div>
+      <div>
+        <label class="block text-[11px] text-slate-400 mb-1">우측 비교 대상 (B)</label>
+        <select id="compareSelectB" class="w-full bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white outline-none focus:border-amber-400"></select>
+      </div>
+    </div>
+
+    <!-- 추천 비교 프리셋 -->
+    <div class="flex flex-wrap gap-1.5 mb-3">
+      <button class="compare-preset text-[11px] px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-sky-500/25 border border-slate-700 hover:border-sky-400/50 text-slate-200 transition" data-a="earth" data-b="jupiter">지구 vs 목성</button>
+      <button class="compare-preset text-[11px] px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-sky-500/25 border border-slate-700 hover:border-sky-400/50 text-slate-200 transition" data-a="sun" data-b="betelgeuse">태양 vs 베텔게우스</button>
+      <button class="compare-preset text-[11px] px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-sky-500/25 border border-slate-700 hover:border-sky-400/50 text-slate-200 transition" data-a="proton" data-b="hydrogen">양성자 vs 수소 원자</button>
+      <button class="compare-preset text-[11px] px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-sky-500/25 border border-slate-700 hover:border-sky-400/50 text-slate-200 transition" data-a="milkyway" data-b="andromeda">우리은하 vs 안드로메다</button>
+      <button class="compare-preset text-[11px] px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-sky-500/25 border border-slate-700 hover:border-sky-400/50 text-slate-200 transition" data-a="human" data-b="bluewhale">인간 vs 흰긴수염고래</button>
+    </div>
+
+    <!-- 비율 계산 결과 배지 -->
+    <div id="compareResultBox" class="rounded-xl bg-slate-900/90 border border-sky-500/30 p-3">
+      <div class="text-xs font-bold text-sky-300 mb-1" id="compareRatioTitle">직경 약 10.98배 차이</div>
+      <p class="text-[11px] text-slate-300 leading-relaxed" id="compareRatioDesc">
+        목성의 지름은 지구보다 약 11배 크며, 부피로는 지구 약 1,321개가 들어갈 수 있습니다.
+      </p>
+    </div>
+  </section>
+
+  <!-- 우측 선택 사물 상세 정보 카드 -->
+  <aside id="detailCard" class="fixed top-20 right-3 w-[310px] sm:w-[340px] max-h-[calc(100vh-13rem)] overflow-y-auto z-30 glass-panel rounded-2xl p-4 transition-all duration-300 translate-x-[120%] opacity-0 pointer-events-none">
+    <div class="flex items-start justify-between gap-2 mb-2">
+      <div>
+        <span id="detailCategory" class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 mb-1">행성 · 항성</span>
+        <h3 id="detailName" class="text-lg font-black text-white leading-tight">지구 (Earth)</h3>
+        <p id="detailSubName" class="text-xs text-slate-400">인류의 고향이자 액체 물이 존재하는 암석 행성</p>
+      </div>
+      <button id="btnCloseDetail" class="w-7 h-7 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-sm shrink-0">✕</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 my-3">
+      <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-2.5">
+        <div class="text-[10px] text-slate-400">물리적 크기 (직경/길이)</div>
+        <div id="detailMetric" class="font-mono-tech text-xs font-bold text-emerald-300 mt-0.5">1.27 × 10⁷ m</div>
+      </div>
+      <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-2.5">
+        <div class="text-[10px] text-slate-400">읽기 쉬운 단위</div>
+        <div id="detailReadable" class="text-xs font-bold text-amber-300 mt-0.5">12,742 km</div>
+      </div>
+    </div>
+
+    <p id="detailDesc" class="text-xs text-slate-200 leading-relaxed mb-3 max-h-36 overflow-y-auto pr-1">
+      상세 설명 텍스트 영역
+    </p>
+
+    <!-- 알아두기: 가설·추정값·흔한 오개념 -->
+    <div id="detailNote" class="hidden rounded-xl bg-amber-500/10 border border-amber-400/30 p-2.5 mb-3 text-[11px] leading-relaxed text-amber-100"></div>
+
+    <!-- 크기 감 잡기: 자동 계산 -->
+    <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-2.5 mb-3">
+      <div class="text-[10px] font-bold text-sky-300 mb-1.5">📏 크기 감 잡기</div>
+      <ul class="space-y-1 text-[11px] text-slate-200 leading-relaxed">
+        <li id="learnHuman"></li>
+        <li id="learnLight"></li>
+        <li id="learnModel"></li>
+      </ul>
+    </div>
+
+    <!-- 크기 사다리: 바로 아래·위 대상 -->
+    <div class="grid grid-cols-2 gap-2 mb-3">
+      <button id="btnPrevObject" class="rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-800 hover:border-sky-400/50 p-2 text-left transition">
+        <div class="text-[10px] text-slate-400">◀ 한 단계 작은 것</div>
+        <div id="prevName" class="text-[11px] font-bold text-white truncate"></div>
+        <div id="prevRatio" class="text-[10px] text-emerald-300"></div>
+      </button>
+      <button id="btnNextObject" class="rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-slate-800 hover:border-sky-400/50 p-2 text-right transition">
+        <div class="text-[10px] text-slate-400">한 단계 큰 것 ▶</div>
+        <div id="nextName" class="text-[11px] font-bold text-white truncate"></div>
+        <div id="nextRatio" class="text-[10px] text-amber-300"></div>
+      </button>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button id="btnFocusObject" class="flex-1 py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs transition shadow-lg shadow-sky-500/25">
+        🎯 정밀 포커스 이동
+      </button>
+      <button id="btnSendToCompare" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition">
+        ⚖️ 비교하기
+      </button>
+    </div>
+  </aside>
+
+  <!-- 조작 가이드 모달 -->
+  <div id="helpModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass-panel max-w-lg w-full rounded-3xl p-6 border border-slate-700">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-white">우주의 규모 3D 탐험 가이드</h3>
+        <button id="btnCloseHelp" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 hover:text-white">✕</button>
+      </div>
+      <ul class="space-y-2.5 text-xs text-slate-300 leading-relaxed mb-5">
+        <li class="flex items-start gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold shrink-0">마우스 휠 / 슬라이더</span>
+          <span>10⁻³⁵m(플랑크 길이)부터 10²⁷m(관측 가능한 우주)까지 62자릿수 규모를 연속으로 오갑니다. 대상은 작은 것부터 왼쪽→오른쪽 크기순으로 서 있어서, 척도를 키우면 다음으로 큰 것이 오른쪽에서 들어와 나란히 비교됩니다. 모형은 이해를 돕는 그림이며, 원자보다 작은 세계는 실제로 이런 모습으로 "보이는" 것이 아닙니다.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold shrink-0">좌클릭 드래그</span>
+          <span>3D 공간에서 카메라를 360° 자유롭게 회전하여 입체 구조를 모든 각도에서 관찰합니다.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold shrink-0">3D 사물·라벨 클릭</span>
+          <span>해당 사물로 부드럽게 이동하며 과학적 해설과 정확한 치수를 확인합니다.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold shrink-0">3D 나란히 비교 모드</span>
+          <span>두 사물을 3D 공간에 나란히 세워 비교합니다. 약 500배 차이까지는 실제 비율 그대로이고, 그보다 크면 줄여서 그렸다고 알려 줍니다.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold shrink-0">← → 키 / 스페이스</span>
+          <span>크기 순서로 바로 아래·위 대상으로 이동합니다. 스페이스는 자동 투어를 켜고 끕니다.</span>
+        </li>
+        <li class="flex items-start gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-slate-500/30 text-slate-200 font-bold shrink-0">로그 눈금이란?</span>
+          <span>슬라이더 한 칸은 "더하기"가 아니라 "10배 곱하기"입니다. 지수가 1 커지면 10배, 3 커지면 1,000배입니다. 10⁻³⁵ m와 10²⁷ m의 한가운데는 10⁻⁴ m(난자 크기)입니다.</span>
+        </li>
+      </ul>
+      <button id="btnConfirmHelp" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-500 text-white font-bold text-xs shadow-lg">
+        탐험 시작하기
+      </button>
+    </div>
+  </div>
+
+  <!-- 하단 컨트롤 독 (스케일 슬라이더, 카테고리 점프, 자동 투어) -->
+  <footer id="bottomDock" class="fixed bottom-3 left-3 right-3 z-30 flex flex-col gap-2 pointer-events-none">
+    <!-- 지금 나란히 선 두 대상의 배율 -->
+    <div class="flex justify-center pointer-events-none"><div id="pairBanner" class="glass-panel rounded-full px-4 py-1.5 text-xs text-center"></div></div>
+    <!-- 빠른 영역 점프 칩 -->
+    <div class="flex items-center justify-center gap-1.5 flex-wrap pointer-events-auto">
+      <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="-34.8">⚛️ 플랑크·양자 (-35)</button>
+      <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="-9.8">🧬 원자·DNA·바이러스 (-10)</button>
+      <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="0.3">🧍 인간·생명·건축 (0)</button>
+      <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="7.1">🌍 지구·행성 (+7)</button>
+      <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="9.2">☀️ 태양·초거성 (+9)</button>
+      <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="21.0">🌌 우리은하·성운 (+21)</button>
+      <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="26.8">🕸️ 우주 거대구조·CMB (+27)</button>
+    </div>
+
+    <!-- 메인 로그 스케일 바 -->
+    <div class="glass-panel rounded-2xl px-4 py-3 max-w-5xl w-full mx-auto pointer-events-auto">
+      <div class="flex items-center gap-3">
+        <!-- 자동 여행 버튼 -->
+        <button id="btnAutoTour" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-sky-500/30 border border-slate-700 hover:border-sky-400 text-xs font-bold text-sky-300 flex items-center gap-1.5 shrink-0 transition" title="자동 우주 여행 재생/일시정지">
+          <span id="autoTourIcon">▶</span>
+          <span class="hidden sm:inline" id="autoTourText">자동 투어</span>
+        </button>
+
+        <!-- 축소 버튼 -->
+        <button id="btnZoomInScale" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0" title="더 작은 세계로 (줌 인)">−</button>
+
+        <!-- 로그 스케일 슬라이더 -->
+        <div class="flex-1 flex flex-col gap-1">
+          <input id="scaleSlider" type="range" min="-35.3" max="27.3" step="0.01" value="7.1" class="scale-slider" />
+          <div class="relative h-7 text-[10px] font-mono-tech text-slate-400 mx-[11px]">
+            <span class="absolute top-0 whitespace-nowrap " style="left:0.48%; transform:translateX(0)"><i class="block w-px h-1.5 bg-slate-500 "></i>10⁻³⁵ 플랑크</span>
+            <span class="absolute top-0 whitespace-nowrap " style="left:32.43%; transform:translateX(-50%)"><i class="block w-px h-1.5 bg-slate-500 mx-auto"></i>10⁻¹⁵ 원자핵</span>
+            <span class="absolute top-0 whitespace-nowrap " style="left:56.39%; transform:translateX(-50%)"><i class="block w-px h-1.5 bg-slate-500 mx-auto"></i>10⁰ 인간</span>
+            <span class="absolute top-0 whitespace-nowrap " style="left:77.16%; transform:translateX(-50%)"><i class="block w-px h-1.5 bg-slate-500 mx-auto"></i>10¹³ 태양계</span>
+            <span class="absolute top-0 whitespace-nowrap " style="left:99.52%; transform:translateX(-100%)"><i class="block w-px h-1.5 bg-slate-500 ml-auto"></i>10²⁷ 관측 우주</span>
+          </div>
+        </div>
+
+        <!-- 확대 버튼 -->
+        <button id="btnZoomOutScale" class="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-bold text-base flex items-center justify-center shrink-0" title="더 큰 우주로 (줌 아웃)">+</button>
+
+        <!-- 사물 빠른 선택 드롭다운 -->
+        <select id="quickObjectSelect" class="hidden lg:block bg-slate-900/95 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-slate-200 outline-none focus:border-sky-400 max-w-[180px]">
+          <option value="">🔭 천체·사물 바로가기...</option>
+        </select>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * ============================================================================
+     * 우주의 규모 3D (Scale of the Universe 4K) - Babylon.js WebGL2 엔진
+     * 플랑크 길이(1.6×10^-35 m)부터 관측 가능한 우주(8.8×10^26 m)까지 62자릿수 구현
+     * ============================================================================
+     */
+
+    // ----------------------------------------------------------------------------
+    // 1. 36종 우주 스케일 백과 데이터 (한국어 명칭, 정밀 물리 크기, 해설)
+    // ----------------------------------------------------------------------------
+    // ── 길이·배수·시간을 한국어로 읽기 쉽게 바꾸는 도우미 ──
+    const SUP = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+    const sup = (n) => String(n).split('').map((c) => SUP[c] || c).join('');
+    const sig = (v) => (v >= 100 ? Math.round(v).toLocaleString('ko-KR') : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.0+$/, '');
+    // 큰 수를 만·억·조·경·해 로 읽는다. 그보다 크면 10의 거듭제곱으로 쓴다
+    function koBig(v) {
+      if (v < 1e4) return sig(v);
+      const units = [[1e20, '해'], [1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']];
+      if (v >= 1e24) { const e = Math.floor(Math.log10(v)); return `${sig(v / Math.pow(10, e))} × 10${sup(e)}`; }
+      for (const [u, name] of units) if (v >= u) return `${sig(v / u)}${name}`;
+      return sig(v);
+    }
+    // 길이(m)를 그 크기에 어울리는 단위로
+    function humanLength(m) {
+      const LY = 9.4607e15, AU = 1.495979e11;
+      if (m < 1e-18) { const e = Math.floor(Math.log10(m)); return `${sig(m / Math.pow(10, e))} × 10${sup(e)} m`; }
+      if (m < 1e-15) return `${sig(m * 1e18)} am (아토미터)`;
+      if (m < 1e-12) return `${sig(m * 1e15)} fm (펨토미터)`;
+      if (m < 1e-9) return `${sig(m * 1e12)} pm (피코미터)`;
+      if (m < 1e-6) return `${sig(m * 1e9)} nm (나노미터)`;
+      if (m < 1e-3) return `${sig(m * 1e6)} μm (마이크로미터)`;
+      if (m < 1e-2) return `${sig(m * 1e3)} mm`;
+      if (m < 1) return `${sig(m * 1e2)} cm`;
+      if (m < 1e3) return `${sig(m)} m`;
+      if (m < 1e10) return `${koBig(m / 1e3)} km`;
+      if (m < 0.1 * LY) return `${koBig(m / AU)} AU (천문단위)`;
+      return `${koBig(m / LY)} 광년`;
+    }
+    // 시간(초)을 어울리는 단위로
+    function humanTime(sec) {
+      if (sec < 1e-21) { const e = Math.floor(Math.log10(sec)); return `${sig(sec / Math.pow(10, e))} × 10${sup(e)} 초`; }
+      if (sec < 1e-18) return `${sig(sec * 1e21)} 젭토초 (10⁻²¹ 초)`;
+      if (sec < 1e-15) return `${sig(sec * 1e18)} 아토초 (10⁻¹⁸ 초)`;
+      if (sec < 1e-12) return `${sig(sec * 1e15)} 펨토초 (10⁻¹⁵ 초)`;
+      if (sec < 1e-9) return `${sig(sec * 1e12)} 피코초 (10⁻¹² 초)`;
+      if (sec < 1e-6) return `${sig(sec * 1e9)} 나노초 (10억 분의 1초)`;
+      if (sec < 1e-3) return `${sig(sec * 1e6)} 마이크로초 (100만 분의 1초)`;
+      if (sec < 1) return `${sig(sec * 1e3)} 밀리초 (1000분의 1초)`;
+      if (sec < 60) return `${sig(sec)}초`;
+      if (sec < 3600) return `${sig(sec / 60)}분`;
+      if (sec < 86400) return `${sig(sec / 3600)}시간`;
+      if (sec < 3.156e7) return `${sig(sec / 86400)}일`;
+      return `${koBig(sec / 3.156e7)}년`;
+    }
+
+    // 노드의 로컬 Y축이 dir 방향을 향하도록 회전시킨다. (node.up = dir 처럼 대입할 수는 없다)
+    function alignYAxisTo(node, dir) {
+      const d = dir.clone().normalize();
+      const dot = Math.max(-1, Math.min(1, BABYLON.Vector3.Dot(BABYLON.Axis.Y, d)));
+      let axis = BABYLON.Vector3.Cross(BABYLON.Axis.Y, d);
+      if (axis.lengthSquared() < 1e-10) axis = new BABYLON.Vector3(1, 0, 0); // 정반대 또는 같은 방향
+      node.rotationQuaternion = BABYLON.Quaternion.RotationAxis(axis.normalize(), Math.acos(dot));
+    }
+
+    const UNIVERSE_OBJECTS = [
+      // [1] 양자 · 소립자 (10^-35 m ~ 10^-14 m)
+      {
+        id: 'planck',
+        name: '플랑크 길이',
+        enName: 'Planck Length',
+        category: '양자 · 소립자',
+        log10Size: -34.79, // 1.616 × 10^-35 m
+        metricStr: '1.62 × 10⁻³⁵ m',
+        readableStr: '0.000000000000000000000000000000000016 m',
+        summary: '현대 물리학에서 공간이 의미를 가지는 최소 단위로 여겨지는 길이',
+        note: '플랑크 길이보다 작은 세계는 아직 실험으로 확인할 방법이 없습니다. "양자 거품"은 이론적 예상입니다. 현재 가속기로 볼 수 있는 한계는 약 10⁻¹⁹ m입니다.',
+        desc: '중력 상수(G), 플랑크 상수(ħ), 빛의 속도(c)로 정의되는 자연의 기본 길이 단위입니다. 이보다 작은 규모에서는 양자 중력 요동으로 인해 시공간이 거품처럼 일렁이는 "양자 거품(Quantum Foam)" 상태가 되어 기존 공간 개념이 붕괴합니다.',
+        builder: 'planck',
+        accent: '#f472b6',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'superstring',
+        name: '초끈 (가설)',
+        enName: 'Superstring',
+        category: '양자 · 소립자',
+        log10Size: -34.0,
+        metricStr: '1.0 × 10⁻³⁴ m',
+        readableStr: '플랑크 길이의 약 6배',
+        summary: '모든 기본 입자를 이루는 1차원 진동 에너지 끈 (아직 검증되지 않은 가설)',
+        note: '초끈 이론은 실험으로 확인되지 않은 가설입니다. 끈의 크기도 이론에 따른 추정값입니다.',
+        desc: '초끈 이론에 따르면 쿼크나 전자 같은 기본 입자는 점이 아니라 극미세한 1차원 끈입니다. 바이올린 줄이 떠는 방식에 따라 음이 달라지듯, 끈의 진동 모드(마디 수)에 따라 질량과 스핀이 달라져 서로 다른 입자로 보입니다. 끈에는 양 끝이 있는 열린 끈과 고리 모양의 닫힌 끈이 있고, 닫힌 끈의 가장 낮은 진동 가운데 하나가 중력을 전하는 중력자에 해당합니다. 그림의 고리는 시계·반시계 방향으로 도는 두 파동이 겹쳐 떠는 모습입니다.',
+        builder: 'superstring',
+        accent: '#e879f9',
+        offset: [0.25, 0.1, -0.2]
+      },
+      {
+        id: 'neutrino',
+        name: '중성미자 (뉴트리노)',
+        enName: 'Neutrino',
+        category: '양자 · 소립자',
+        log10Size: -24.0,
+        metricStr: '1.0 × 10⁻²⁴ m',
+        readableStr: '약 1 욕토미터 (ym) — 어림값',
+        summary: '유령 입자라 불리는 극도로 가벼운 기본 소립자',
+        note: '중성미자는 크기가 측정된 적이 없는 점입자입니다. 10⁻²⁴ m는 다른 입자와 약한 상호작용을 하는 범위를 어림한 값으로, 공처럼 딱딱한 크기가 아닙니다.',
+        desc: '전하가 없고 질량이 극도로 작아 전자기력과 강한 핵력에 반응하지 않습니다. 전자·뮤온·타우의 세 종류가 있는데, 날아가는 동안 한 종류에서 다른 종류로 계속 바뀝니다(중성미자 진동). 그림에서 세 공의 크기가 번갈아 커지는 것이 그 확률의 변화입니다. 지금 이 순간에도 태양에서 온 수백조 개의 중성미자가 여러분의 몸을 매초 통과하고 있습니다.',
+        builder: 'neutrino',
+        accent: '#38bdf8',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'quark',
+        name: '쿼크 6종 (위·아래·맵시·기묘·꼭대기·바닥)',
+        enName: 'Quark',
+        category: '양자 · 소립자',
+        log10Size: -18.0,
+        metricStr: '< 1.0 × 10⁻¹⁸ m',
+        readableStr: '1 아토미터 (am) 미만 — 상한값',
+        summary: '양성자와 중성자를 이루는 물질의 근원 입자. 질량이 서로 다른 여섯 종류(맛깔)가 있다',
+        note: '쿼크의 "크기"는 어느 종류도 측정된 적이 없습니다(모두 10⁻¹⁹ m보다 작다는 상한만 있음). 종류마다 실제로 다른 것은 질량입니다. 그림의 공 크기는 콤프턴 파장(질량이 클수록 짧아지는, 그 입자를 가둘 수 있는 가장 좁은 범위)을 로그로 줄여 그린 것이며, 그래서 가장 무거운 꼭대기 쿼크가 가장 작게 보입니다.',
+        desc: '위(u)·아래(d), 맵시(c)·기묘(s), 꼭대기(t)·바닥(b)의 세 세대 여섯 종류가 있습니다. 질량은 위 쿼크 약 2.2 MeV부터 꼭대기 쿼크 약 173 GeV까지 8만 배나 차이 납니다. 위 계열은 전하 +2/3, 아래 계열은 −1/3이고, 모두 적·녹·청의 색전하를 띠며 글루온을 주고받을 때마다 색이 바뀝니다. 홀로 떨어져 나올 수 없고 항상 2개(중간자) 또는 3개(중입자)로 묶여 있습니다.',
+        builder: 'quark',
+        accent: '#fb7185',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'proton',
+        name: '양성자',
+        enName: 'Proton',
+        category: '양자 · 소립자',
+        log10Size: -14.774, // 지름 1.68 × 10^-15 m (전하 반지름 0.84 fm 의 두 배)
+        metricStr: '1.68 × 10⁻¹⁵ m',
+        readableStr: '1.68 펨토미터 (반지름 0.84 fm)',
+        summary: '두 개의 업 쿼크와 한 개의 다운 쿼크로 이루어진 핵자',
+        desc: '원자핵을 구성하는 양전하 입자입니다. 내부에서 세 개의 쿼크가 빛의 속도에 가까운 속도로 움직이며 글루온 장을 주고받고 있어, 양성자 질량의 약 99%는 쿼크 자체의 질량이 아닌 강한 상호작용의 에너지(E=mc²)에서 비롯됩니다.',
+        builder: 'proton',
+        accent: '#f97316',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'uranium_nucleus',
+        name: '우라늄-235 원자핵',
+        enName: 'Uranium-235 Nucleus',
+        category: '양자 · 소립자',
+        log10Size: -13.82, // 1.5 × 10^-14 m
+        metricStr: '1.50 × 10⁻¹⁴ m',
+        readableStr: '15 펨토미터 (fm)',
+        summary: '92개의 양성자와 143개의 중성자가 뭉친 거대 원자핵',
+        desc: '자연계에서 발견되는 가장 무거운 원소 중 하나인 우라늄의 중심핵입니다. 중성자 하나를 흡수하면 불안정해져 두 개의 가벼운 원자핵으로 쪼개지면서 막대한 핵분열 에너지를 방출합니다.',
+        builder: 'nucleus',
+        accent: '#a855f7',
+        offset: [0, 0, 0]
+      },
+
+      // [2] 원자 · 분자 · 세포 (10^-10 m ~ 10^-4 m)
+      {
+        id: 'hydrogen',
+        name: '수소 원자',
+        enName: 'Hydrogen Atom',
+        category: '원자 · 분자 · 세포',
+        log10Size: -9.975, // 1.06 × 10^-10 m
+        metricStr: '1.06 × 10⁻¹⁰ m',
+        readableStr: '0.106 나노미터 (1.06 Å)',
+        summary: '우주의 보통 물질 질량의 약 75%를 차지하는 가장 단순한 원자',
+        note: '"약 75%"는 원자로 된 보통 물질만 따진 값입니다. 우주 전체로 보면 보통 물질은 약 5%뿐이고 나머지는 암흑 물질과 암흑 에너지입니다.',
+        desc: '중심의 양성자 1개 주위를 전자 1개가 양자역학적 확률 구름(오비탈)을 그리며 감싸고 있습니다. 원자의 내부는 대부분 텅 빈 공간으로, 양성자를 축구공 크기로 키우면 전자는 수 km 밖에서 돌고 있는 셈입니다.',
+        builder: 'hydrogen',
+        accent: '#22d3ee',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'dna',
+        name: 'DNA 이중나선 (1.5회전 조각)',
+        enName: 'DNA Double Helix',
+        category: '원자 · 분자 · 세포',
+        log10Size: -8.268, // 염기쌍 16개(1.5회전) 조각의 길이 5.4 × 10^-9 m. 폭은 2 nm
+        metricStr: '5.40 × 10⁻⁹ m',
+        readableStr: '길이 5.4 nm · 폭 2 nm',
+        note: '그림은 염기쌍 16개짜리 짧은 조각입니다. 폭은 어디서나 2 nm이지만 길이는 얼마든지 길어져서, 사람 세포 하나의 DNA를 모두 이으면 약 2 m입니다.',
+        summary: '모든 지구 생명체의 유전 암호를 저장하는 생명의 설계도',
+        desc: '인산-당 골격 두 가닥이 나선형으로 꼬여 있고, 아데닌(A)-티민(T), 구아닌(G)-사이토신(C) 염기쌍이 가로대처럼 연결되어 있습니다. 인간 세포 하나에 들어 있는 DNA를 일직선으로 펼치면 길이가 약 2m에 달합니다.',
+        builder: 'dna',
+        accent: '#34d399',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'coronavirus',
+        name: '코로나바이러스 (SARS-CoV-2)',
+        enName: 'Coronavirus',
+        category: '원자 · 분자 · 세포',
+        log10Size: -6.92, // 1.2 × 10^-7 m
+        metricStr: '1.20 × 10⁻⁷ m',
+        readableStr: '120 나노미터 (nm)',
+        summary: '왕관 모양의 스파이크 단백질을 지닌 RNA 바이러스',
+        desc: '지질 이중층 외피 표면에 왕관(Corona)처럼 솟아오른 스파이크 단백질 돌기를 이용해 숙주 세포의 ACE2 수용체와 결합합니다. 가시광선 파장(400~700nm)보다 작아 광학 현미경이 아닌 전자 현미경으로만 관찰됩니다.',
+        builder: 'virus',
+        accent: '#f43f5e',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'ecoli',
+        name: '대장균 (E. coli)',
+        enName: 'Escherichia coli',
+        category: '원자 · 분자 · 세포',
+        log10Size: -5.7, // 2.0 × 10^-6 m
+        metricStr: '2.00 × 10⁻⁶ m',
+        readableStr: '2 마이크로미터 (μm)',
+        summary: '인간 장내에 공생하는 막대 모양의 원핵 박테리아',
+        desc: '핵막이 없는 단세포 원핵생물로, 길쭉한 캡슐형 세포체와 회전 추진력을 내는 나선형 편모(Flagella)를 갖추고 있습니다. 이상적인 조건에서는 20분마다 한 번씩 이분법으로 증식합니다.',
+        builder: 'bacteria',
+        accent: '#4ade80',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'rbc',
+        name: '인간 적혈구',
+        enName: 'Red Blood Cell',
+        category: '원자 · 분자 · 세포',
+        log10Size: -5.1, // 8.0 × 10^-6 m
+        metricStr: '8.00 × 10⁻⁶ m',
+        readableStr: '8 마이크로미터 (μm)',
+        summary: '산소를 운반하는 양면 오목 원반 형태의 혈액 세포',
+        desc: '산소 교환 표면적을 극대화하고 좁은 모세혈관을 유연하게 통과하기 위해 세포핵을 비우고 가운데가 오목하게 들어간 도넛형 원반 구조를 띱니다. 성인 혈액 1μL당 약 500만 개가 존재합니다.',
+        builder: 'rbc',
+        accent: '#ef4444',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'ovum',
+        name: '인간 난자 세포',
+        enName: 'Human Ovum',
+        category: '원자 · 분자 · 세포',
+        log10Size: -3.92, // 1.2 × 10^-4 m
+        metricStr: '1.20 × 10⁻⁴ m',
+        readableStr: '120 마이크로미터 (0.12 mm)',
+        summary: '인체에서 가장 큰 세포이자 육안으로 볼 수 있는 최소 경계',
+        desc: '수정 초기 배아 발달에 필요한 영양분과 세포 소기관을 풍부하게 품고 있어 인체 내 다른 세포들보다 훨씬 큽니다. 바깥쪽을 보호하는 반투명한 투명대(Zona Pellucida) 막으로 둘러싸여 있습니다.',
+        builder: 'ovum',
+        accent: '#fbbf24',
+        offset: [0, 0, 0]
+      },
+
+      // [3] 일상 · 생명 · 건축 (10^-3 m ~ 10^4 m)
+      {
+        id: 'rice',
+        name: '쌀알 (백미)',
+        enName: 'Grain of Rice',
+        category: '일상 · 생명 · 건축',
+        log10Size: -2.3, // 5 × 10^-3 m
+        metricStr: '5.00 × 10⁻³ m',
+        readableStr: '5 밀리미터 (mm)',
+        summary: '전 세계 인구의 절반 이상이 주식으로 삼는 곡물 낟알',
+        desc: '벼의 껍질을 벗겨낸 배젖 부분으로, 1만 년 이상 인류 문명과 함께해 온 핵심 에너지원입니다. 쌀알 한 톨(약 0.02 g)에는 약 10²¹개(10해 개)의 원자가 들어 있습니다.',
+        builder: 'rice',
+        accent: '#fef3c7',
+        offset: [-0.28, -0.08, 0.15]
+      },
+      {
+        id: 'honeybee',
+        name: '서양꿀벌',
+        enName: 'Honey Bee',
+        category: '일상 · 생명 · 건축',
+        log10Size: -1.82, // 1.5 × 10^-2 m
+        metricStr: '1.50 × 10⁻² m',
+        readableStr: '1.5 센티미터 (cm)',
+        summary: '생태계 수분의 핵심 역할을 담당하는 사회성 곤충',
+        desc: '초당 약 200~230회 날갯짓을 하며 시속 25km로 비행합니다. 꿀벌을 비롯한 꽃가루 매개 동물은 인류가 재배하는 주요 농작물 종류의 약 75%에서 열매 맺기를 돕습니다.',
+        builder: 'bee',
+        accent: '#f59e0b',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'basketball',
+        name: '농구공 (공인구)',
+        enName: 'Basketball',
+        category: '일상 · 생명 · 건축',
+        log10Size: -0.62, // 0.24 m
+        metricStr: '2.40 × 10⁻¹ m',
+        readableStr: '24 센티미터 (cm)',
+        summary: '일상 공간의 척도를 가늠하는 표준 구형 스포츠 공',
+        desc: '국제농구연맹(FIBA) 기준 직경 약 24cm, 둘레 75cm의 구형 공입니다. 표면의 미세한 돌기와 8개의 검은 심선 홈은 드리블과 슈팅 시 마찰력과 회전 제어를 높여줍니다.',
+        builder: 'basketball',
+        accent: '#ea580c',
+        offset: [-0.32, -0.15, 0.2]
+      },
+      {
+        id: 'human',
+        name: '인간 (성인 평균)',
+        enName: 'Human',
+        category: '일상 · 생명 · 건축',
+        log10Size: 0.243, // 1.75 m
+        metricStr: '1.75 × 10⁰ m',
+        readableStr: '1.75 미터 (m)',
+        summary: '우주를 이해하고 관측하는 지성체, 우리가 크기를 재는 기준',
+        note: '흔히 인간이 척도의 한가운데라고 하지만, 10⁻³⁵ m와 10²⁷ m의 로그 중간은 약 10⁻⁴ m(난자 크기)입니다. 인간은 그보다 1만 배쯤 큰 쪽에 있습니다.',
+        desc: '인체는 약 37조 개의 세포와 7×10²⁷개의 원자로 구성되어 있으며, 원자 하나보다 약 10¹⁰배 크고, 지구보다 약 10⁷배 작습니다.',
+        builder: 'human',
+        accent: '#38bdf8',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'bluewhale',
+        name: '흰긴수염고래',
+        enName: 'Blue Whale',
+        category: '일상 · 생명 · 건축',
+        log10Size: 1.477, // 30 m
+        metricStr: '3.00 × 10¹ m',
+        readableStr: '30 미터 (m)',
+        summary: '지구 역사상 존재했던 모든 동물 중 가장 거대한 생명체',
+        desc: '몸길이 최대 30m, 체중 180톤에 달하며 중생대의 거대 용각류 공룡들보다도 무겁습니다. 심장 하나의 크기가 소형 자동차만 하며, 바다 속에서 180데시벨 이상의 저주파 울음소리로 수백 km 떨어진 동료와 소통합니다.',
+        builder: 'whale',
+        accent: '#0284c7',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'eiffel',
+        name: '에펠탑',
+        enName: 'Eiffel Tower',
+        category: '일상 · 생명 · 건축',
+        log10Size: 2.518, // 330 m
+        metricStr: '3.30 × 10² m',
+        readableStr: '330 미터 (m)',
+        summary: '1889년 파리 만국박람회를 기념해 세워진 철골 격자 탑',
+        desc: '귀스타브 에펠이 설계한 연철 트러스 구조물로, 바람의 저항을 최소화하는 유선형 곡선과 격자 프레임 덕분에 전체 무게가 약 10,100톤에 불과합니다. 여름철에는 열팽창으로 높이가 약 15cm 더 높아집니다.',
+        builder: 'eiffel',
+        accent: '#d97706',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'everest',
+        name: '에베레스트산',
+        enName: 'Mount Everest',
+        category: '일상 · 생명 · 건축',
+        log10Size: 3.947, // 8,848.86 m
+        metricStr: '8.85 × 10³ m',
+        readableStr: '8,849 미터 (8.85 km)',
+        summary: '해수면 기준 지구에서 가장 높은 히말라야 산맥의 최고봉',
+        desc: '인도판과 유라시아판의 충돌로 융기한 지구의 지붕입니다. 정상의 기압은 해수면의 약 3분의 1에 불과하며, 지금도 지각 운동으로 매년 약 4mm씩 조금씩 높아지고 있습니다.',
+        builder: 'everest',
+        accent: '#e2e8f0',
+        offset: [0, 0, 0]
+      },
+
+      // [4] 행성 · 항성 (10^6 m ~ 10^12 m)
+      {
+        id: 'moon',
+        name: '달 (Moon)',
+        enName: 'The Moon',
+        category: '행성 · 항성',
+        log10Size: 6.54, // 3.474 × 10^6 m
+        metricStr: '3.47 × 10⁶ m',
+        readableStr: '3,474 km',
+        summary: '지구의 유일한 자연 위성이자 조석 현상과 자전축 안정의 주역',
+        desc: '지름이 지구의 약 4분의 1(27%)에 달해 모행성 대비 매우 큰 위성입니다. 대기와 판 구조 운동이 없어 수십억 년 전 운석 충돌로 형성된 크레이터와 현무암질 바다 지형이 그대로 보존되어 있습니다.',
+        builder: 'moon',
+        accent: '#cbd5e1',
+        offset: [-0.42, 0.12, 0.25]
+      },
+      {
+        id: 'earth',
+        name: '지구 (Earth)',
+        enName: 'Earth',
+        category: '행성 · 항성',
+        log10Size: 7.105, // 1.2742 × 10^7 m
+        metricStr: '1.27 × 10⁷ m',
+        readableStr: '12,742 km',
+        summary: '표면의 71%가 액체 바다로 덮인 생명체의 요람',
+        desc: '태양계에서 가장 밀도가 높은 암석 행성입니다. 액체 외핵의 다이너모 작용으로 생성되는 강력한 자기장과 질소·산소 대기가 태양풍과 우주 방사선을 막아주어 풍부한 생태계를 유지합니다.',
+        builder: 'earth',
+        accent: '#38bdf8',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'jupiter',
+        name: '목성 (Jupiter)',
+        enName: 'Jupiter',
+        category: '행성 · 항성',
+        log10Size: 8.146, // 1.3982 × 10^8 m
+        metricStr: '1.40 × 10⁸ m',
+        readableStr: '139,820 km (지구의 11배)',
+        summary: '태양계 모든 행성을 합친 것보다 2.5배 무거운 거대 가스 행성',
+        desc: '주로 수소와 헬륨으로 이루어져 있으며, 빠른 자전(약 9시간 55분)으로 인해 적도 방향의 뚜렷한 줄무늬 기상대와 지구보다 큰 거대 고기압 폭풍인 "대적점(Great Red Spot)"이 수백 년째 소용돌이치고 있습니다.',
+        builder: 'jupiter',
+        accent: '#fb923c',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'sun',
+        name: '태양 (Sun)',
+        enName: 'The Sun',
+        category: '행성 · 항성',
+        log10Size: 9.143, // 1.3927 × 10^9 m
+        metricStr: '1.39 × 10⁹ m',
+        readableStr: '1,392,700 km (지구의 109배)',
+        summary: '태양계 전체 질량의 99.86%를 차지하는 G형 주계열성',
+        desc: '중심핵의 온도 1,500만 K에서 매초 6억 톤의 수소를 헬륨으로 핵융합하며 막대한 빛과 열을 방출합니다. 태양 부피 안에는 지구가 약 130만 개 들어갈 수 있습니다.',
+        builder: 'sun',
+        accent: '#facc15',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'sirius',
+        name: '시리우스 A (천랑성)',
+        enName: 'Sirius A',
+        category: '행성 · 항성',
+        log10Size: 9.376, // 2.38 × 10^9 m
+        metricStr: '2.38 × 10⁹ m',
+        readableStr: '2,380,000 km (태양의 1.71배)',
+        summary: '밤하늘에서 가장 밝게 빛나는 청백색 주계열성',
+        desc: '지구에서 8.6광년 떨어진 큰개자리의 으뜸별입니다. 표면 온도가 약 9,940 K에 달해 태양보다 25배 더 밝은 청백색 빛을 내뿜으며, 짝별인 백색왜성 시리우스 B와 쌍성계를 이룹니다.',
+        builder: 'sirius',
+        accent: '#7dd3fc',
+        offset: [0.45, -0.1, -0.2]
+      },
+      {
+        id: 'betelgeuse',
+        name: '베텔게우스',
+        enName: 'Betelgeuse',
+        category: '행성 · 항성',
+        log10Size: 12.08, // 1.2 × 10^12 m
+        metricStr: '1.20 × 10¹² m',
+        readableStr: '약 12억 km (태양의 약 760~890배, 추정)',
+        summary: '오리온자리의 붉은 어깨를 이루는 초거대 적색초거성',
+        note: '부풀어 오른 별은 가장자리가 흐릿하고 크기가 변해서(맥동) 지름 추정값이 연구마다 다릅니다.',
+        desc: '진화 말기에 접어들어 외피가 극도로 팽창한 초거성입니다. 베텔게우스를 태양계 중심에 놓으면 수성·금성·지구·화성 궤도를 모두 삼키고 소행성대를 넘어 목성 궤도에 가까이 갈 만큼 거대합니다.',
+        builder: 'betelgeuse',
+        accent: '#ef4444',
+        offset: [0, 0, 0]
+      },
+
+      // [5] 태양계 · 성운 · 은하 (10^13 m ~ 10^21 m)
+      {
+        id: 'solar_system',
+        name: '태양계 (해왕성 궤도)',
+        enName: 'Solar System (Neptune Orbit)',
+        category: '태양계 · 성운 · 은하',
+        log10Size: 12.954, // 9.0 × 10^12 m
+        metricStr: '9.00 × 10¹² m',
+        readableStr: '60 AU (90억 km)',
+        summary: '태양의 중력에 묶인 8개 행성과 소천체들의 공전 영역',
+        desc: '가장 바깥쪽 행성인 해왕성의 공전 궤도 지름은 약 60 천문단위(AU, 90억 km)로, 태양빛이 해왕성까지 도달하는 데만 약 4시간 10분이 걸립니다.',
+        builder: 'solarsystem',
+        accent: '#38bdf8',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'oort_cloud',
+        name: '오르트 구름',
+        enName: 'Oort Cloud',
+        category: '태양계 · 성운 · 은하',
+        log10Size: 16.476, // 지름 3.0 × 10^16 m (반지름 약 100,000 AU)
+        metricStr: '3.00 × 10¹⁶ m',
+        readableStr: '지름 약 3.2 광년 (반지름 약 10만 AU)',
+        summary: '태양계를 구형 껍질처럼 감싸는 수조 개의 얼음 혜성 고향',
+        note: '오르트 구름은 직접 관측된 적이 없고, 장주기 혜성의 궤도에서 추론한 구조입니다. 바깥 경계는 5만~20만 AU로 추정 폭이 큽니다.',
+        desc: '태양 중력이 지배하는 진정한 태양계의 최외곽 경계입니다. 장주기 혜성들이 이곳에서 기원하며, 현재 초속 17km로 비행 중인 보이저 1호도 오르트 구름을 완전히 통과하려면 약 3만 년이 걸립니다.',
+        builder: 'oort',
+        accent: '#93c5fd',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'orion_nebula',
+        name: '오리온 성운 (M42)',
+        enName: 'Orion Nebula',
+        category: '태양계 · 성운 · 은하',
+        log10Size: 17.36, // 2.3 × 10^17 m
+        metricStr: '2.30 × 10¹⁷ m',
+        readableStr: '24 광년',
+        summary: '새로운 별과 행성계가 탄생하는 거대한 발광 성운',
+        desc: '지구에서 1,344광년 떨어진 별 탄생의 요람입니다. 성운 중심부 트라페지움 성단의 뜨거운 젊은 별들이 방출하는 자외선이 주변 수소 가스를 이온화시켜 붉고 푸른 몽환적인 빛을 냅니다.',
+        builder: 'nebula',
+        accent: '#f472b6',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'milkyway',
+        name: '우리은하 (은하수)',
+        enName: 'Milky Way Galaxy',
+        category: '태양계 · 성운 · 은하',
+        log10Size: 21.0, // 1.0 × 10^21 m
+        metricStr: '1.00 × 10²¹ m',
+        readableStr: '약 105,700 광년',
+        summary: '2,000억~4,000억 개의 별이 소용돌이치는 막대나선은하',
+        desc: '중심부에 태양 질량의 400만 배에 달하는 초대질량 블랙홀(궁수자리 A*)이 자리 잡고 있으며, 오리온 팔 변두리에 위치한 우리 태양계는 은하 중심을 한 바퀴 공전하는 데 약 2억 3천만 년이 걸립니다.',
+        builder: 'milkyway',
+        accent: '#60a5fa',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'andromeda',
+        name: '안드로메다 은하 (M31)',
+        enName: 'Andromeda Galaxy',
+        category: '태양계 · 성운 · 은하',
+        log10Size: 21.32, // 2.08 × 10^21 m
+        metricStr: '2.08 × 10²¹ m',
+        readableStr: '약 220,000 광년 (우리은하의 2배)',
+        summary: '국부 은하군에서 가장 거대한 이웃 나선은하',
+        desc: '약 1조 개의 항성을 품고 있는 거대 나선은하입니다. 250만 광년 떨어져 있지만 초속 110km의 속도로 우리은하와 가까워지고 있어 약 40~50억 년 후 두 은하가 충돌·병합할 수 있습니다. 다만 최근 연구는 실제 충돌 확률을 절반 정도로 봅니다.',
+        builder: 'andromeda',
+        accent: '#c084fc',
+        offset: [0.42, 0.14, -0.25]
+      },
+
+      // [6] 우주 거대구조 (10^22 m ~ 10^27 m)
+      {
+        id: 'local_group',
+        name: '국부 은하군',
+        enName: 'Local Group',
+        category: '우주 거대구조',
+        log10Size: 22.977, // 9.5 × 10^22 m
+        metricStr: '9.50 × 10²² m',
+        readableStr: '약 1,000만 광년',
+        summary: '우리은하와 안드로메다 은하를 중심으로 80여 개 은하가 모인 집단',
+        desc: '두 거대 나선은하(우리은하, 안드로메다)와 삼각형자리 은하, 마젤란 은하 등 수십 개의 왜소은하들이 상호 중력으로 묶여 아령 모양의 중력권을 형성하고 있습니다.',
+        builder: 'localgroup',
+        accent: '#818cf8',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'virgo_supercluster',
+        name: '처녀자리 초은하단',
+        enName: 'Virgo Supercluster',
+        category: '우주 거대구조',
+        log10Size: 24.02, // 1.04 × 10^24 m
+        metricStr: '1.04 × 10²⁴ m',
+        readableStr: '약 1억 1,000만 광년',
+        summary: '국부 은하군과 처녀자리 은하단을 포함하는 거대 은하 집합체',
+        desc: '약 100여 개의 은하군과 은하단으로 이루어져 있으며, 총질량은 태양의 약 1,000조(10¹⁵) 배에 이릅니다.',
+        builder: 'supercluster',
+        accent: '#a78bfa',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'laniakea',
+        name: '라니아케아 초은하단',
+        enName: 'Laniakea Supercluster',
+        category: '우주 거대구조',
+        log10Size: 24.69, // 4.9 × 10^24 m
+        metricStr: '4.90 × 10²⁴ m',
+        readableStr: '약 5억 2,000만 광년',
+        summary: '하와이어로 "헤아릴 수 없는 천국", 약 10만 개 은하의 중력 유역',
+        desc: '우리은하가 속한 초은하단 복합체로, 내부의 모든 은하들이 마치 물줄기가 강바닥으로 모여들듯 "거대 인력체(Great Attractor)"라는 중력 중심점을 향해 흐르는 유선 구조를 보입니다.',
+        builder: 'laniakea',
+        accent: '#f472b6',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'cosmic_web',
+        name: '우주 거대 필라멘트 (우주 거미줄)',
+        enName: 'Cosmic Web & Filaments',
+        category: '우주 거대구조',
+        log10Size: 26.0, // 1.0 × 10^26 m
+        metricStr: '1.00 × 10²⁶ m',
+        readableStr: '약 100억 광년',
+        summary: '암흑 물질과 은하단이 실처럼 얽혀 만든 우주의 거대 골격',
+        desc: '빅뱅 초기 미세한 양자 밀도 요동이 중력에 의해 성장하면서 형성된 우주 최대 규모의 네트워크입니다. 밝게 빛나는 은하 필라멘트 가닥들 사이에는 은하가 거의 없는 거대한 "우주 보이드(Cosmic Void)" 빈 공간이 펼쳐져 있습니다.',
+        builder: 'cosmicweb',
+        accent: '#38bdf8',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'observable_universe',
+        name: '관측 가능한 우주',
+        enName: 'Observable Universe',
+        category: '우주 거대구조',
+        log10Size: 26.944, // 8.8 × 10^26 m
+        metricStr: '8.80 × 10²⁶ m',
+        readableStr: '약 930억 광년 (직경)',
+        summary: '빅뱅 이후 138억 년 동안 빛이 우리에게 도달할 수 있는 우주의 지평선',
+        note: '"우주의 끝"이 아니라 "우리가 볼 수 있는 범위"입니다. 그 바깥에도 우주는 이어지며, 전체 우주의 크기는 알 수 없습니다.',
+        desc: '우주의 나이는 138억 년이지만, 빛이 오는 동안 공간이 팽창했기 때문에 지금 기준(공변 거리) 지름은 약 930억 광년입니다. 내부에는 수천억~2조 개의 은하가 우주 거미줄을 이루고 있으며, 가장 바깥쪽 경계면에서는 빅뱅 38만 년 후 방출된 우주 마이크로파 배경 복사(CMB)가 관측됩니다.',
+        builder: 'universe',
+        accent: '#fbbf24',
+        offset: [0, 0, 0]
+      }
+    ];
+
+    // ----------------------------------------------------------------------------
+    // 2. 고해상도 프로시저럴 텍스처 생성기 (2048x1024 4K급 표면 디테일)
+    // ----------------------------------------------------------------------------
+    class ProceduralTextureFactory {
+      constructor(scene) {
+        this.scene = scene;
+        this.cache = {};
+      }
+
+      // 결정론적 의사 난수 및 2D 가치 노이즈 (자연스러운 대륙/성운/크레이터 생성)
+      hash(x, y) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      noise(x, y) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+        const ux = fx * fx * (3.0 - 2.0 * fx);
+        const uy = fy * fy * (3.0 - 2.0 * fy);
+        const a = this.hash(ix, iy);
+        const b = this.hash(ix + 1, iy);
+        const c = this.hash(ix, iy + 1);
+        const d = this.hash(ix + 1, iy + 1);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+      }
+
+      fbm(x, y, octaves = 5) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * this.noise(x * freq, y * freq);
+          freq *= 2.03;
+          amp *= 0.5;
+        }
+        return value;
+      }
+
+      // 지구 고해상도 텍스처 (대륙, 산맥, 심해, 극지방 빙하)
+      getEarthTexture() {
+        if (this.cache.earth) return this.cache.earth;
+        const w = 1024, h = 512;
+        const tex = new BABYLON.DynamicTexture('earthTex', { width: w, height: h }, this.scene, true);
+        const ctx = tex.getContext();
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+
+        for (let y = 0; y < h; y++) {
+          const lat = (y / h) * Math.PI;
+          const poleFactor = Math.abs(y / h - 0.5) * 2;
+          for (let x = 0; x < w; x++) {
+            const lon = (x / w) * Math.PI * 2;
+            // 구면 좌표를 3D 공간 좌표로 매핑하여 심리스(Seamless) 대륙 생성
+            const nx = Math.sin(lat) * Math.cos(lon) * 2.4 + 3.1;
+            const ny = Math.cos(lat) * 2.4 + 1.7;
+            const nz = Math.sin(lat) * Math.sin(lon) * 2.4 + 5.2;
+            const elev = this.fbm(nx + nz * 0.7, ny + nz * 0.5, 6);
+
+            const idx = (y * w + x) * 4;
+            if (poleFactor > 0.86 + (elev - 0.5) * 0.12) {
+              // 극지방 만년설
+              data[idx] = 242; data[idx + 1] = 248; data[idx + 2] = 255;
+            } else if (elev > 0.51) {
+              // 대륙 (해안 평야 -> 초원 -> 산악 사막/설산)
+              const hRatio = (elev - 0.51) / 0.49;
+              if (hRatio < 0.25) {
+                data[idx] = 46; data[idx + 1] = 125; data[idx + 2] = 68;
+              } else if (hRatio < 0.55) {
+                data[idx] = 92; data[idx + 1] = 148; data[idx + 2] = 74;
+              } else if (hRatio < 0.8) {
+                data[idx] = 158; data[idx + 1] = 132; data[idx + 2] = 92;
+              } else {
+                data[idx] = 225; data[idx + 1] = 222; data[idx + 2] = 218;
+              }
+            } else {
+              // 해양 (천해 -> 심해 그라데이션)
+              const depth = Math.max(0, (0.51 - elev) / 0.51);
+              data[idx] = Math.round(14 + (1 - depth) * 32);
+              data[idx + 1] = Math.round(58 + (1 - depth) * 95);
+              data[idx + 2] = Math.round(138 + (1 - depth) * 85);
+            }
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        tex.update();
+        this.cache.earth = tex;
+        return tex;
+      }
+
+      // 지구 구름층 텍스처 (알파 채널 포함)
+      getEarthCloudsTexture() {
+        if (this.cache.earthClouds) return this.cache.earthClouds;
+        const w = 1024, h = 512;
+        const tex = new BABYLON.DynamicTexture('earthCloudsTex', { width: w, height: h }, this.scene, true);
+        tex.hasAlpha = true;
+        const ctx = tex.getContext();
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+
+        for (let y = 0; y < h; y++) {
+          const lat = (y / h) * Math.PI;
+          for (let x = 0; x < w; x++) {
+            const lon = (x / w) * Math.PI * 2;
+            const nx = Math.sin(lat) * Math.cos(lon) * 3.5 + 8.1;
+            const ny = Math.cos(lat) * 4.5 + 2.4;
+            const nz = Math.sin(lat) * Math.sin(lon) * 3.5 + 1.9;
+            const swirl = this.fbm(nx + nz * 0.6, ny, 5);
+            const c = this.fbm(nx * 1.8 + swirl * 1.5, ny * 2.2 - swirl, 5);
+
+            const idx = (y * w + x) * 4;
+            const alpha = Math.max(0, Math.min(1, (c - 0.48) * 3.2));
+            data[idx] = 255;
+            data[idx + 1] = 255;
+            data[idx + 2] = 255;
+            data[idx + 3] = Math.round(alpha * 225);
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        tex.update();
+        this.cache.earthClouds = tex;
+        return tex;
+      }
+
+      // 목성 줄무늬 및 대적점 텍스처
+      getJupiterTexture() {
+        if (this.cache.jupiter) return this.cache.jupiter;
+        const w = 1024, h = 512;
+        const tex = new BABYLON.DynamicTexture('jupiterTex', { width: w, height: h }, this.scene, true);
+        const ctx = tex.getContext();
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+
+        for (let y = 0; y < h; y++) {
+          const v = y / h;
+          const turb = this.fbm(v * 18, 2.3, 4) * 0.04;
+          const band = Math.sin((v + turb) * Math.PI * 14);
+          const fine = Math.cos((v - turb) * Math.PI * 32) * 0.35;
+
+          for (let x = 0; x < w; x++) {
+            const u = x / w;
+            const localTurb = this.fbm(u * 12 + band, v * 24, 4);
+            let r = 212 + band * 26 + fine * 14 + (localTurb - 0.5) * 28;
+            let g = 176 + band * 34 + fine * 12 + (localTurb - 0.5) * 24;
+            let b = 138 + band * 38 + fine * 10 + (localTurb - 0.5) * 20;
+
+            // 남반구 대적점 (Great Red Spot)
+            const dx = (u - 0.62) / 0.075;
+            const dy = (v - 0.64) / 0.055;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < 1.0) {
+              const swirlFactor = (1.0 - dist);
+              const spiral = Math.sin(dist * 14 + Math.atan2(dy, dx) * 2) * 0.15;
+              r = r * (1 - swirlFactor) + (214 + spiral * 40) * swirlFactor;
+              g = g * (1 - swirlFactor) + (96 + spiral * 25) * swirlFactor;
+              b = b * (1 - swirlFactor) + (68 + spiral * 20) * swirlFactor;
+            }
+
+            const idx = (y * w + x) * 4;
+            data[idx] = Math.max(0, Math.min(255, r));
+            data[idx + 1] = Math.max(0, Math.min(255, g));
+            data[idx + 2] = Math.max(0, Math.min(255, b));
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        tex.update();
+        this.cache.jupiter = tex;
+        return tex;
+      }
+
+      // 달 크레이터 & 바다 텍스처
+      getMoonTexture() {
+        if (this.cache.moon) return this.cache.moon;
+        const w = 1024, h = 512;
+        const tex = new BABYLON.DynamicTexture('moonTex', { width: w, height: h }, this.scene, true);
+        const ctx = tex.getContext();
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const maria = this.fbm((x / w) * 5.5, (y / h) * 3.5, 5);
+            const detail = this.fbm((x / w) * 28, (y / h) * 14, 4);
+            const base = maria < 0.46 ? 105 : 168;
+            const shade = base + (detail - 0.5) * 52;
+            const idx = (y * w + x) * 4;
+            data[idx] = shade;
+            data[idx + 1] = shade;
+            data[idx + 2] = shade + 4;
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+
+        // 다수의 운석 충돌 크레이터 링 추가
+        for (let i = 0; i < 160; i++) {
+          const cx = this.hash(i, 1.3) * w;
+          const cy = (0.1 + this.hash(i, 2.7) * 0.8) * h;
+          const rad = 3 + Math.pow(this.hash(i, 4.1), 2.5) * 26;
+          const grad = ctx.createRadialGradient(cx, cy, rad * 0.2, cx, cy, rad);
+          grad.addColorStop(0, 'rgba(75, 78, 84, 0.45)');
+          grad.addColorStop(0.75, 'rgba(110, 114, 120, 0.25)');
+          grad.addColorStop(0.92, 'rgba(215, 220, 228, 0.45)');
+          grad.addColorStop(1, 'rgba(150, 150, 150, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        tex.update();
+        this.cache.moon = tex;
+        return tex;
+      }
+
+      // 태양 / 초거성 플라즈마 쌀알무늬 텍스처
+      getSolarTexture(tint = 'sun') {
+        const key = 'solar_' + tint;
+        if (this.cache[key]) return this.cache[key];
+        const w = 1024, h = 512;
+        const tex = new BABYLON.DynamicTexture(key, { width: w, height: h }, this.scene, true);
+        const ctx = tex.getContext();
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const g1 = this.fbm((x / w) * 22, (y / h) * 11, 5);
+            const g2 = this.fbm((x / w) * 48 + 4.2, (y / h) * 24 + 1.8, 3);
+            const val = g1 * 0.65 + g2 * 0.35;
+            const idx = (y * w + x) * 4;
+
+            if (tint === 'sun') {
+              data[idx] = Math.min(255, 210 + val * 55);
+              data[idx + 1] = Math.min(255, 95 + val * 145);
+              data[idx + 2] = Math.min(255, 15 + val * 75);
+            } else if (tint === 'sirius') {
+              data[idx] = Math.min(255, 165 + val * 90);
+              data[idx + 1] = Math.min(255, 210 + val * 45);
+              data[idx + 2] = 255;
+            } else {
+              // 베텔게우스 적색초거성
+              data[idx] = Math.min(255, 185 + val * 70);
+              data[idx + 1] = Math.min(255, 38 + val * 85);
+              data[idx + 2] = Math.min(255, 12 + val * 30);
+            }
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        tex.update();
+        this.cache[key] = tex;
+        return tex;
+      }
+
+      // 우주 마이크로파 배경 복사 (CMB) 텍스처
+      getCMBTexture() {
+        if (this.cache.cmb) return this.cache.cmb;
+        const w = 1024, h = 512;
+        const tex = new BABYLON.DynamicTexture('cmbTex', { width: w, height: h }, this.scene, true);
+        const ctx = tex.getContext();
+        const img = ctx.createImageData(w, h);
+        const data = img.data;
+
+        for (let y = 0; y < h; y++) {
+          const lat = (y / h) * Math.PI;
+          for (let x = 0; x < w; x++) {
+            const lon = (x / w) * Math.PI * 2;
+            const nx = Math.sin(lat) * Math.cos(lon) * 6.5;
+            const ny = Math.cos(lat) * 6.5;
+            const nz = Math.sin(lat) * Math.sin(lon) * 6.5;
+            const temp = this.fbm(nx + nz * 0.8, ny - nz * 0.6, 5);
+            const idx = (y * w + x) * 4;
+
+            // 플랑크 위성 스타일 온도 요동 팔레트 (심청 -> 청록 -> 황금 -> 주홍)
+            if (temp < 0.42) {
+              const t = temp / 0.42;
+              data[idx] = Math.round(12 + t * 28);
+              data[idx + 1] = Math.round(35 + t * 135);
+              data[idx + 2] = Math.round(145 + t * 95);
+            } else if (temp < 0.56) {
+              const t = (temp - 0.42) / 0.14;
+              data[idx] = Math.round(40 + t * 205);
+              data[idx + 1] = Math.round(170 + t * 55);
+              data[idx + 2] = Math.round(240 - t * 165);
+            } else {
+              const t = Math.min(1, (temp - 0.56) / 0.44);
+              data[idx] = Math.round(245 - t * 35);
+              data[idx + 1] = Math.round(225 - t * 165);
+              data[idx + 2] = Math.round(75 - t * 55);
+            }
+            data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        tex.update();
+        this.cache.cmb = tex;
+        return tex;
+      }
+
+      // 부드러운 원형 글로우 파티클 스프라이트
+      getSoftGlowSprite() {
+        if (this.cache.glowSprite) return this.cache.glowSprite;
+        const size = 128;
+        const tex = new BABYLON.DynamicTexture('glowSprite', { width: size, height: size }, this.scene, false);
+        tex.hasAlpha = true;
+        const ctx = tex.getContext();
+        const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.25, 'rgba(255,255,255,0.85)');
+        grad.addColorStop(0.6, 'rgba(255,255,255,0.22)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        tex.update();
+        this.cache.glowSprite = tex;
+        return tex;
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 3. 3D 메쉬 빌더 (각 우주 사물의 입체 조형 생성)
+    // ----------------------------------------------------------------------------
+    class UniverseObjectBuilder {
+      constructor(scene, texFactory, glowLayer) {
+        this.scene = scene;
+        this.tex = texFactory;
+        this.glow = glowLayer;
+        this.animatedNodes = [];
+      }
+
+      createMaterial(name, diffuseHex, emissiveHex = '#000000', alpha = 1.0) {
+        const mat = new BABYLON.StandardMaterial(name, this.scene);
+        mat.diffuseColor = BABYLON.Color3.FromHexString(diffuseHex);
+        mat.emissiveColor = BABYLON.Color3.FromHexString(emissiveHex);
+        mat.specularColor = new BABYLON.Color3(0.25, 0.25, 0.3);
+        mat.alpha = alpha;
+        return mat;
+      }
+
+      // 모든 빌더는 지름(또는 최대 폭) = 2.0 단위(반지름 1.0)로 정규화된 TransformNode 반환
+      build(objData) {
+        const root = new BABYLON.TransformNode('node_' + objData.id, this.scene);
+        root.metadata = { objData };
+
+        switch (objData.builder) {
+          case 'planck': this.buildPlanck(root); break;
+          case 'superstring': this.buildSuperstring(root); break;
+          case 'neutrino': this.buildNeutrino(root); break;
+          case 'quark': this.buildQuark(root); break;
+          case 'proton': this.buildProton(root); break;
+          case 'nucleus': this.buildNucleus(root); break;
+          case 'hydrogen': this.buildHydrogen(root); break;
+          case 'dna': this.buildDNA(root); break;
+          case 'virus': this.buildVirus(root); break;
+          case 'bacteria': this.buildBacteria(root); break;
+          case 'rbc': this.buildRBC(root); break;
+          case 'ovum': this.buildOvum(root); break;
+          case 'rice': this.buildRice(root); break;
+          case 'bee': this.buildBee(root); break;
+          case 'basketball': this.buildBasketball(root); break;
+          case 'human': this.buildHuman(root); break;
+          case 'whale': this.buildWhale(root); break;
+          case 'eiffel': this.buildEiffel(root); break;
+          case 'everest': this.buildEverest(root); break;
+          case 'moon': this.buildMoon(root); break;
+          case 'earth': this.buildEarth(root); break;
+          case 'jupiter': this.buildJupiter(root); break;
+          case 'sun': this.buildStar(root, 'sun', '#ffaa22', 1.15); break;
+          case 'sirius': this.buildStar(root, 'sirius', '#7dd3fc', 1.2); break;
+          case 'betelgeuse': this.buildStar(root, 'betelgeuse', '#ff3b1f', 1.25); break;
+          case 'solarsystem': this.buildSolarSystem(root); break;
+          case 'oort': this.buildOortCloud(root); break;
+          case 'nebula': this.buildNebula(root); break;
+          case 'milkyway': this.buildGalaxy(root, false); break;
+          case 'andromeda': this.buildGalaxy(root, true); break;
+          case 'localgroup': this.buildLocalGroup(root); break;
+          case 'supercluster': this.buildSupercluster(root); break;
+          case 'laniakea': this.buildLaniakea(root); break;
+          case 'cosmicweb': this.buildCosmicWeb(root); break;
+          case 'universe': this.buildObservableUniverse(root); break;
+          default: this.buildFallbackSphere(root, objData.accent);
+        }
+
+        // 클릭 피킹용 투명 바운딩 스피어 추가
+        const hitSphere = BABYLON.MeshBuilder.CreateSphere('hit_' + objData.id, { diameter: 2.05, segments: 12 }, this.scene);
+        const hitMat = new BABYLON.StandardMaterial('hitMat_' + objData.id, this.scene);
+        hitMat.alpha = 0.0;
+        hitSphere.material = hitMat;
+        hitSphere.parent = root;
+        hitSphere.isPickable = true;
+        hitSphere.metadata = { objData };
+
+        return root;
+      }
+
+      // 1. 플랑크 길이: 양자 거품 시공 격자
+      buildPlanck(root) {
+        const lineMat = this.createMaterial('planckLine', '#ec4899', '#f472b6', 0.75);
+        const nodeMat = this.createMaterial('planckNode', '#ffffff', '#38bdf8', 0.95);
+        const pts = [];
+        const step = 0.55;
+        for (let x = -1; x <= 1; x++) {
+          for (let y = -1; y <= 1; y++) {
+            for (let z = -1; z <= 1; z++) {
+              const p = new BABYLON.Vector3(x * step, y * step, z * step);
+              const node = BABYLON.MeshBuilder.CreateSphere('pn', { diameter: 0.14, segments: 8 }, this.scene);
+              node.position = p;
+              node.material = nodeMat;
+              node.parent = root;
+              if (x < 1) pts.push([p, new BABYLON.Vector3((x + 1) * step, y * step, z * step)]);
+              if (y < 1) pts.push([p, new BABYLON.Vector3(x * step, (y + 1) * step, z * step)]);
+              if (z < 1) pts.push([p, new BABYLON.Vector3(x * step, y * step, (z + 1) * step)]);
+            }
+          }
+        }
+        const grid = BABYLON.MeshBuilder.CreateLineSystem('planckGrid', { lines: pts }, this.scene);
+        grid.color = new BABYLON.Color3(0.95, 0.35, 0.75);
+        grid.alpha = 0.65;
+        grid.parent = root;
+        this.animatedNodes.push({ node: root, rotY: 0.35, rotX: 0.2 });
+      }
+
+      // 2. 초끈: 진동하는 에너지 루프
+      buildSuperstring(root) {
+        const points = [];
+        const segs = 96;
+        for (let i = 0; i <= segs; i++) {
+          const t = (i / segs) * Math.PI * 2;
+          const r = 0.78 + 0.16 * Math.sin(t * 7);
+          const y = 0.22 * Math.cos(t * 5);
+          points.push(new BABYLON.Vector3(Math.cos(t) * r, y, Math.sin(t) * r));
+        }
+        const tube = BABYLON.MeshBuilder.CreateTube('stringTube', { path: points, radius: 0.065, tessellation: 12, closed: true }, this.scene);
+        tube.material = this.createMaterial('stringMat', '#f0abfc', '#e879f9', 0.95);
+        tube.parent = root;
+        this.animatedNodes.push({ node: root, rotY: 0.8, rotZ: 0.4 });
+      }
+
+      // 3. 중성미자: 반투명 프레넬 구체
+      buildNeutrino(root) {
+        const sphere = BABYLON.MeshBuilder.CreateSphere('neutrinoSphere', { diameter: 1.8, segments: 32 }, this.scene);
+        const mat = new BABYLON.StandardMaterial('neutrinoMat', this.scene);
+        mat.diffuseColor = new BABYLON.Color3(0.1, 0.6, 0.9);
+        mat.emissiveColor = new BABYLON.Color3(0.15, 0.75, 1.0);
+        mat.alpha = 0.35;
+        mat.emissiveFresnelParameters = new BABYLON.FresnelParameters();
+        mat.emissiveFresnelParameters.bias = 0.2;
+        mat.emissiveFresnelParameters.power = 2.0;
+        mat.emissiveFresnelParameters.leftColor = BABYLON.Color3.White();
+        mat.emissiveFresnelParameters.rightColor = new BABYLON.Color3(0.05, 0.3, 0.7);
+        sphere.material = mat;
+        sphere.parent = root;
+
+        const core = BABYLON.MeshBuilder.CreateSphere('neutrinoCore', { diameter: 0.45, segments: 16 }, this.scene);
+        core.material = this.createMaterial('nCoreMat', '#ffffff', '#7dd3fc', 0.9);
+        core.parent = root;
+      }
+
+      // 4. 쿼크: 색전하 글루온 필드
+      buildQuark(root) {
+        const core = BABYLON.MeshBuilder.CreateIcoSphere('quarkCore', { radius: 0.68, subdivisions: 2 }, this.scene);
+        core.material = this.createMaterial('quarkMat', '#fb7185', '#f43f5e', 0.92);
+        core.parent = root;
+
+        for (let i = 0; i < 3; i++) {
+          const torus = BABYLON.MeshBuilder.CreateTorus('qRing' + i, { diameter: 1.75, thickness: 0.04, tessellation: 48 }, this.scene);
+          torus.rotation.x = (i * Math.PI) / 3;
+          torus.rotation.y = (i * Math.PI) / 4;
+          torus.material = this.createMaterial('qRingMat' + i, '#fda4af', '#fb7185', 0.65);
+          torus.parent = root;
+        }
+        this.animatedNodes.push({ node: root, rotY: 0.7, rotX: 0.45 });
+      }
+
+      // 5. 양성자: 3개 쿼크(적·녹·청)와 글루온 결합
+      buildProton(root) {
+        const shell = BABYLON.MeshBuilder.CreateSphere('protonShell', { diameter: 1.95, segments: 32 }, this.scene);
+        shell.material = this.createMaterial('protonShellMat', '#fb923c', '#ea580c', 0.22);
+        shell.parent = root;
+
+        const colors = ['#ef4444', '#22c55e', '#3b82f6'];
+        const positions = [
+          new BABYLON.Vector3(0.42, 0.22, 0),
+          new BABYLON.Vector3(-0.38, 0.28, 0.22),
+          new BABYLON.Vector3(-0.05, -0.42, -0.22)
+        ];
+        positions.forEach((pos, idx) => {
+          const q = BABYLON.MeshBuilder.CreateSphere('pq' + idx, { diameter: 0.56, segments: 20 }, this.scene);
+          q.position = pos;
+          q.material = this.createMaterial('pqMat' + idx, colors[idx], colors[idx], 0.95);
+          q.parent = root;
+        });
+        this.animatedNodes.push({ node: root, rotY: 1.1, rotZ: 0.5 });
+      }
+
+      // 6. 우라늄 원자핵: 양성자·중성자 클러스터
+      buildNucleus(root) {
+        const pMat = this.createMaterial('nucP', '#ef4444', '#b91c1c', 1.0);
+        const nMat = this.createMaterial('nucN', '#3b82f6', '#1d4ed8', 1.0);
+        const count = 64;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < count; i++) {
+          const r = 0.76 * Math.cbrt(i / count);
+          const y = 1 - (i / (count - 1)) * 2;
+          const radAtY = Math.sqrt(Math.max(0, 1 - y * y));
+          const theta = goldenAngle * i;
+          const nucleon = BABYLON.MeshBuilder.CreateSphere('nuc' + i, { diameter: 0.34, segments: 12 }, this.scene);
+          nucleon.position.set(Math.cos(theta) * radAtY * r, y * r, Math.sin(theta) * radAtY * r);
+          nucleon.material = i % 2 === 0 ? pMat : nMat;
+          nucleon.parent = root;
+        }
+        this.animatedNodes.push({ node: root, rotY: 0.3, rotX: 0.15 });
+      }
+
+      // 7. 수소 원자: 중심 양성자 + 전자 궤도 링
+      buildHydrogen(root) {
+        const nucleus = BABYLON.MeshBuilder.CreateSphere('hNuc', { diameter: 0.22, segments: 16 }, this.scene);
+        nucleus.material = this.createMaterial('hNucMat', '#f43f5e', '#fb7185', 1.0);
+        nucleus.parent = root;
+
+        const cloud = BABYLON.MeshBuilder.CreateSphere('hCloud', { diameter: 1.9, segments: 32 }, this.scene);
+        cloud.material = this.createMaterial('hCloudMat', '#06b6d4', '#22d3ee', 0.14);
+        cloud.parent = root;
+
+        const orbit = BABYLON.MeshBuilder.CreateTorus('hOrbit', { diameter: 1.92, thickness: 0.025, tessellation: 64 }, this.scene);
+        orbit.rotation.x = Math.PI / 3;
+        orbit.material = this.createMaterial('hOrbitMat', '#67e8f9', '#22d3ee', 0.75);
+        orbit.parent = root;
+
+        const electronPivot = new BABYLON.TransformNode('ePivot', this.scene);
+        electronPivot.rotation.x = Math.PI / 3;
+        electronPivot.parent = root;
+
+        const electron = BABYLON.MeshBuilder.CreateSphere('hElectron', { diameter: 0.16, segments: 14 }, this.scene);
+        electron.position.x = 0.96;
+        electron.material = this.createMaterial('hElecMat', '#ffffff', '#38bdf8', 1.0);
+        electron.parent = electronPivot;
+
+        this.animatedNodes.push({ node: electronPivot, rotY: 2.2 });
+      }
+
+      // 8. DNA 이중나선
+      buildDNA(root) {
+        const strandAMat = this.createMaterial('dnaA', '#10b981', '#059669', 1.0);
+        const strandBMat = this.createMaterial('dnaB', '#38bdf8', '#0284c7', 1.0);
+        const baseColors = ['#f59e0b', '#ec4899', '#8b5cf6', '#22d3ee'];
+        const steps = 22;
+        const height = 1.95;
+        const radius = 0.48;
+
+        for (let i = 0; i < steps; i++) {
+          const t = i / (steps - 1);
+          const y = (t - 0.5) * height;
+          const angle = t * Math.PI * 3.2;
+          const x1 = Math.cos(angle) * radius;
+          const z1 = Math.sin(angle) * radius;
+          const x2 = -x1;
+          const z2 = -z1;
+
+          const b1 = BABYLON.MeshBuilder.CreateSphere('dnaS1_' + i, { diameter: 0.14, segments: 10 }, this.scene);
+          b1.position.set(x1, y, z1);
+          b1.material = strandAMat;
+          b1.parent = root;
+
+          const b2 = BABYLON.MeshBuilder.CreateSphere('dnaS2_' + i, { diameter: 0.14, segments: 10 }, this.scene);
+          b2.position.set(x2, y, z2);
+          b2.material = strandBMat;
+          b2.parent = root;
+
+          const rung = BABYLON.MeshBuilder.CreateCylinder('dnaRung_' + i, { height: radius * 2, diameter: 0.055, tessellation: 8 }, this.scene);
+          rung.position.set(0, y, 0);
+          rung.rotation.z = Math.PI / 2;
+          rung.rotation.y = -angle;
+          const cHex = baseColors[i % baseColors.length];
+          rung.material = this.createMaterial('dnaRMat_' + i, cHex, cHex, 0.85);
+          rung.parent = root;
+        }
+        root.rotation.z = 0.25;
+        this.animatedNodes.push({ node: root, rotY: 0.65 });
+      }
+
+      // 9. 코로나바이러스: 구체 캡시드 + 왕관 스파이크 돌기
+      buildVirus(root) {
+        const body = BABYLON.MeshBuilder.CreateSphere('virusBody', { diameter: 1.42, segments: 32 }, this.scene);
+        body.material = this.createMaterial('virusBodyMat', '#64748b', '#334155', 1.0);
+        body.parent = root;
+
+        const spikeMat = this.createMaterial('virusSpikeMat', '#f43f5e', '#e11d48', 1.0);
+        const count = 42;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < count; i++) {
+          const y = 1 - (i / (count - 1)) * 2;
+          const rad = Math.sqrt(1 - y * y);
+          const theta = goldenAngle * i;
+          const dir = new BABYLON.Vector3(Math.cos(theta) * rad, y, Math.sin(theta) * rad);
+
+          const spikeGroup = new BABYLON.TransformNode('sp_' + i, this.scene);
+          spikeGroup.position = dir.scale(0.7);
+          alignYAxisTo(spikeGroup, dir); // TransformNode.up 은 읽기 전용(getter)이라 대입하면 오류가 난다
+          spikeGroup.parent = root;
+
+          const stem = BABYLON.MeshBuilder.CreateCylinder('st_' + i, { height: 0.24, diameter: 0.05, tessellation: 8 }, this.scene);
+          stem.position.y = 0.1;
+          stem.material = spikeMat;
+          stem.parent = spikeGroup;
+
+          const head = BABYLON.MeshBuilder.CreateSphere('hd_' + i, { diameter: 0.16, segments: 10 }, this.scene);
+          head.position.y = 0.22;
+          head.scaling.y = 0.65;
+          head.material = spikeMat;
+          head.parent = spikeGroup;
+        }
+        this.animatedNodes.push({ node: root, rotY: 0.25, rotX: 0.12 });
+      }
+
+      // 10. 대장균: 캡슐 세포체 + 나선형 편모
+      buildBacteria(root) {
+        const capsule = BABYLON.MeshBuilder.CreateCapsule('ecoliBody', { radius: 0.34, height: 1.35, tessellation: 24 }, this.scene);
+        capsule.rotation.z = Math.PI / 2;
+        capsule.position.x = -0.25;
+        capsule.material = this.createMaterial('ecoliMat', '#22c55e', '#15803d', 0.92);
+        capsule.parent = root;
+
+        const flagMat = this.createMaterial('flagMat', '#86efac', '#4ade80', 0.85);
+        for (let f = 0; f < 3; f++) {
+          const pts = [];
+          const offsetY = (f - 1) * 0.14;
+          for (let i = 0; i <= 32; i++) {
+            const t = i / 32;
+            pts.push(new BABYLON.Vector3(
+              0.38 + t * 0.62,
+              offsetY + Math.sin(t * Math.PI * 4 + f) * 0.1,
+              Math.cos(t * Math.PI * 4 + f) * 0.1
+            ));
+          }
+          const flag = BABYLON.MeshBuilder.CreateTube('flag_' + f, { path: pts, radius: 0.018, tessellation: 8 }, this.scene);
+          flag.material = flagMat;
+          flag.parent = root;
+        }
+        this.animatedNodes.push({ node: root, rotY: 0.35 });
+      }
+
+      // 11. 적혈구: 양면 오목 원반 커스텀 메쉬
+      buildRBC(root) {
+        const rbc = BABYLON.MeshBuilder.CreateTorus('rbcRim', { diameter: 1.48, thickness: 0.46, tessellation: 48 }, this.scene);
+        rbc.material = this.createMaterial('rbcMat', '#dc2626', '#991b1b', 1.0);
+        rbc.parent = root;
+
+        const centerDisc = BABYLON.MeshBuilder.CreateCylinder('rbcCenter', { height: 0.18, diameter: 1.15, tessellation: 32 }, this.scene);
+        centerDisc.material = this.createMaterial('rbcCenterMat', '#b91c1c', '#7f1d1d', 1.0);
+        centerDisc.parent = root;
+
+        root.rotation.x = 0.55;
+        this.animatedNodes.push({ node: root, rotY: 0.4 });
+      }
+
+      // 12. 인간 난자: 투명대 + 세포질 + 핵
+      buildOvum(root) {
+        const zona = BABYLON.MeshBuilder.CreateSphere('ovumZona', { diameter: 1.95, segments: 32 }, this.scene);
+        zona.material = this.createMaterial('zonaMat', '#fde68a', '#f59e0b', 0.25);
+        zona.parent = root;
+
+        const cyto = BABYLON.MeshBuilder.CreateSphere('ovumCyto', { diameter: 1.55, segments: 32 }, this.scene);
+        cyto.material = this.createMaterial('cytoMat', '#fbbf24', '#d97706', 0.65);
+        cyto.parent = root;
+
+        const nuc = BABYLON.MeshBuilder.CreateSphere('ovumNuc', { diameter: 0.52, segments: 20 }, this.scene);
+        nuc.position.set(0.18, 0.12, 0);
+        nuc.material = this.createMaterial('ovumNucMat', '#fef3c7', '#fbbf24', 0.95);
+        nuc.parent = root;
+      }
+
+      // 13. 쌀알
+      buildRice(root) {
+        const grain = BABYLON.MeshBuilder.CreateSphere('riceGrain', { diameter: 1.9, segments: 28 }, this.scene);
+        grain.scaling.set(1.0, 0.44, 0.42);
+        grain.rotation.z = 0.22;
+        grain.material = this.createMaterial('riceMat', '#fef9c3', '#78716c', 1.0);
+        grain.parent = root;
+      }
+
+      // 14. 꿀벌: 줄무늬 몸통 + 반투명 날개
+      buildBee(root) {
+        const body = BABYLON.MeshBuilder.CreateSphere('beeAbdomen', { diameter: 1.1, segments: 24 }, this.scene);
+        body.scaling.set(1.25, 0.65, 0.65);
+        body.position.x = -0.25;
+        body.material = this.createMaterial('beeMat', '#f59e0b', '#78350f', 1.0);
+        body.parent = root;
+
+        // 검은 줄무늬 링
+        for (let i = 0; i < 3; i++) {
+          const stripe = BABYLON.MeshBuilder.CreateTorus('beeStr_' + i, { diameter: 0.66 - i * 0.05, thickness: 0.07, tessellation: 24 }, this.scene);
+          stripe.rotation.y = Math.PI / 2;
+          stripe.position.x = -0.1 - i * 0.24;
+          stripe.material = this.createMaterial('beeDark', '#1e293b', '#0f172a', 1.0);
+          stripe.parent = root;
+        }
+
+        const head = BABYLON.MeshBuilder.CreateSphere('beeHead', { diameter: 0.52, segments: 18 }, this.scene);
+        head.position.x = 0.55;
+        head.material = this.createMaterial('beeHeadMat', '#1e293b', '#0f172a', 1.0);
+        head.parent = root;
+
+        const wingMat = this.createMaterial('beeWingMat', '#e0f2fe', '#7dd3fc', 0.45);
+        [-1, 1].forEach((side) => {
+          const wing = BABYLON.MeshBuilder.CreateDisc('beeWing_' + side, { radius: 0.55, tessellation: 24 }, this.scene);
+          wing.scaling.set(0.6, 1.35, 1);
+          wing.rotation.x = Math.PI / 2;
+          wing.rotation.z = side * 0.35;
+          wing.position.set(0.1, 0.38, side * 0.52);
+          wing.material = wingMat;
+          wing.parent = root;
+        });
+      }
+
+      // 15. 농구공
+      buildBasketball(root) {
+        const ball = BABYLON.MeshBuilder.CreateSphere('bball', { diameter: 1.9, segments: 36 }, this.scene);
+        ball.material = this.createMaterial('bballMat', '#ea580c', '#431407', 1.0);
+        ball.parent = root;
+
+        const seamMat = this.createMaterial('bballSeam', '#1c1917', '#000000', 1.0);
+        for (let i = 0; i < 3; i++) {
+          const seam = BABYLON.MeshBuilder.CreateTorus('seam_' + i, { diameter: 1.91, thickness: 0.025, tessellation: 48 }, this.scene);
+          if (i === 1) seam.rotation.x = Math.PI / 2;
+          if (i === 2) seam.rotation.y = Math.PI / 2;
+          seam.material = seamMat;
+          seam.parent = root;
+        }
+      }
+
+      // 16. 인간 (높이 2.0 정규화 인체 조형)
+      buildHuman(root) {
+        const skinMat = this.createMaterial('humanMat', '#38bdf8', '#0284c7', 0.92);
+        const head = BABYLON.MeshBuilder.CreateSphere('hHead', { diameter: 0.25, segments: 18 }, this.scene);
+        head.position.y = 0.86;
+        head.material = skinMat;
+        head.parent = root;
+
+        const torso = BABYLON.MeshBuilder.CreateCylinder('hTorso', { height: 0.62, diameterTop: 0.38, diameterBottom: 0.28, tessellation: 16 }, this.scene);
+        torso.position.y = 0.38;
+        torso.material = skinMat;
+        torso.parent = root;
+
+        [-1, 1].forEach((side) => {
+          const arm = BABYLON.MeshBuilder.CreateCapsule('hArm_' + side, { radius: 0.055, height: 0.66, tessellation: 12 }, this.scene);
+          arm.position.set(side * 0.26, 0.34, 0);
+          arm.rotation.z = -side * 0.08;
+          arm.material = skinMat;
+          arm.parent = root;
+
+          const leg = BABYLON.MeshBuilder.CreateCapsule('hLeg_' + side, { radius: 0.075, height: 0.92, tessellation: 12 }, this.scene);
+          leg.position.set(side * 0.1, -0.46, 0);
+          leg.material = skinMat;
+          leg.parent = root;
+        });
+      }
+
+      // 17. 흰긴수염고래
+      buildWhale(root) {
+        const whaleMat = this.createMaterial('whaleMat', '#0284c7', '#0369a1', 1.0);
+        const bellyMat = this.createMaterial('whaleBelly', '#bae6fd', '#38bdf8', 1.0);
+
+        const body = BABYLON.MeshBuilder.CreateSphere('whaleBody', { diameter: 1.5, segments: 28 }, this.scene);
+        body.scaling.set(1.25, 0.34, 0.36);
+        body.position.x = 0.1;
+        body.material = whaleMat;
+        body.parent = root;
+
+        const belly = BABYLON.MeshBuilder.CreateSphere('whaleBellyMesh', { diameter: 1.42, segments: 24 }, this.scene);
+        belly.scaling.set(1.2, 0.26, 0.33);
+        belly.position.set(0.12, -0.06, 0);
+        belly.material = bellyMat;
+        belly.parent = root;
+
+        const tail = BABYLON.MeshBuilder.CreateDisc('whaleTail', { radius: 0.32, tessellation: 18 }, this.scene);
+        tail.scaling.set(0.55, 1.3, 1);
+        tail.rotation.x = Math.PI / 2;
+        tail.position.set(-0.88, 0.02, 0);
+        tail.material = whaleMat;
+        tail.parent = root;
+      }
+
+      // 18. 에펠탑: 철골 격자 구조
+      buildEiffel(root) {
+        const ironMat = this.createMaterial('eiffelMat', '#d97706', '#78350f', 1.0);
+        const pts = [];
+        const levels = [
+          { y: -1.0, w: 0.42 },
+          { y: -0.45, w: 0.26 },
+          { y: 0.15, w: 0.15 },
+          { y: 0.85, w: 0.05 },
+          { y: 1.0, w: 0.01 }
+        ];
+        for (let l = 0; l < levels.length - 1; l++) {
+          const a = levels[l], b = levels[l + 1];
+          const cA = [
+            new BABYLON.Vector3(-a.w, a.y, -a.w),
+            new BABYLON.Vector3(a.w, a.y, -a.w),
+            new BABYLON.Vector3(a.w, a.y, a.w),
+            new BABYLON.Vector3(-a.w, a.y, a.w)
+          ];
+          const cB = [
+            new BABYLON.Vector3(-b.w, b.y, -b.w),
+            new BABYLON.Vector3(b.w, b.y, -b.w),
+            new BABYLON.Vector3(b.w, b.y, b.w),
+            new BABYLON.Vector3(-b.w, b.y, b.w)
+          ];
+          for (let i = 0; i < 4; i++) {
+            const next = (i + 1) % 4;
+            pts.push([cA[i], cB[i]]);
+            pts.push([cA[i], cA[next]]);
+            pts.push([cA[i], cB[next]]);
+            pts.push([cA[next], cB[i]]);
+          }
+        }
+        const lattice = BABYLON.MeshBuilder.CreateLineSystem('eiffelLines', { lines: pts }, this.scene);
+        lattice.color = new BABYLON.Color3(0.96, 0.65, 0.22);
+        lattice.parent = root;
+
+        const spire = BABYLON.MeshBuilder.CreateCylinder('eiffelSpire', { height: 2.0, diameterTop: 0.02, diameterBottom: 0.22, tessellation: 4 }, this.scene);
+        spire.material = ironMat;
+        spire.alpha = 0.35;
+        spire.parent = root;
+      }
+
+      // 19. 에베레스트산: 설산 피라미드 지형
+      buildEverest(root) {
+        const peak = BABYLON.MeshBuilder.CreateCylinder('everestPeak', { height: 1.4, diameterTop: 0.04, diameterBottom: 2.0, tessellation: 7 }, this.scene);
+        peak.position.y = -0.15;
+        const mat = new BABYLON.StandardMaterial('everestMat', this.scene);
+        mat.diffuseColor = new BABYLON.Color3(0.88, 0.92, 0.98);
+        mat.emissiveColor = new BABYLON.Color3(0.18, 0.24, 0.34);
+        peak.material = mat;
+        peak.parent = root;
+      }
+
+      // 20. 달
+      buildMoon(root) {
+        const sphere = BABYLON.MeshBuilder.CreateSphere('moonSphere', { diameter: 2.0, segments: 48 }, this.scene);
+        const mat = new BABYLON.StandardMaterial('moonMat', this.scene);
+        mat.diffuseTexture = this.tex.getMoonTexture();
+        mat.emissiveColor = new BABYLON.Color3(0.15, 0.16, 0.18);
+        mat.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05);
+        sphere.material = mat;
+        sphere.parent = root;
+        this.animatedNodes.push({ node: sphere, rotY: 0.05 });
+      }
+
+      // 21. 지구: 대륙/바다 + 구름 레이어 + 대기 프레넬 글로우
+      buildEarth(root) {
+        const earth = BABYLON.MeshBuilder.CreateSphere('earthSphere', { diameter: 1.96, segments: 64 }, this.scene);
+        const mat = new BABYLON.StandardMaterial('earthMat', this.scene);
+        mat.diffuseTexture = this.tex.getEarthTexture();
+        mat.emissiveColor = new BABYLON.Color3(0.03, 0.05, 0.08);
+        mat.specularColor = new BABYLON.Color3(0.18, 0.22, 0.28);
+        mat.specularPower = 48;
+        earth.material = mat;
+        earth.rotation.z = 0.41; // 23.4도 자전축 기울기
+        earth.parent = root;
+
+        const clouds = BABYLON.MeshBuilder.CreateSphere('earthClouds', { diameter: 1.99, segments: 48 }, this.scene);
+        const cMat = new BABYLON.StandardMaterial('earthCloudsMat', this.scene);
+        cMat.diffuseTexture = this.tex.getEarthCloudsTexture();
+        cMat.opacityTexture = cMat.diffuseTexture;
+        cMat.emissiveColor = new BABYLON.Color3(0.06, 0.07, 0.08);
+        cMat.backFaceCulling = true;
+        clouds.material = cMat;
+        clouds.rotation.z = 0.41;
+        clouds.parent = root;
+
+        // 대기 산란 프레넬 글로우
+        const atmo = BABYLON.MeshBuilder.CreateSphere('earthAtmo', { diameter: 2.06, segments: 48 }, this.scene);
+        const aMat = new BABYLON.StandardMaterial('earthAtmoMat', this.scene);
+        aMat.emissiveColor = new BABYLON.Color3(0.22, 0.62, 1.0);
+        aMat.alpha = 0.16;
+        aMat.emissiveFresnelParameters = new BABYLON.FresnelParameters();
+        aMat.emissiveFresnelParameters.bias = 0.1;
+        aMat.emissiveFresnelParameters.power = 3.2;
+        aMat.emissiveFresnelParameters.leftColor = BABYLON.Color3.White();
+        aMat.emissiveFresnelParameters.rightColor = BABYLON.Color3.Black();
+        atmo.material = aMat;
+        atmo.parent = root;
+
+        this.animatedNodes.push({ node: earth, rotY: 0.08 });
+        this.animatedNodes.push({ node: clouds, rotY: 0.11 });
+      }
+
+      // 22. 목성
+      buildJupiter(root) {
+        const jup = BABYLON.MeshBuilder.CreateSphere('jupiterSphere', { diameter: 2.0, segments: 64 }, this.scene);
+        jup.scaling.y = 0.935; // 빠른 자전으로 인한 편평도 반영
+        const mat = new BABYLON.StandardMaterial('jupiterMat', this.scene);
+        mat.diffuseTexture = this.tex.getJupiterTexture();
+        mat.emissiveColor = new BABYLON.Color3(0.07, 0.05, 0.035);
+        mat.specularColor = new BABYLON.Color3(0.03, 0.03, 0.03); // 가스 행성은 거울처럼 번쩍이지 않는다
+        jup.material = mat;
+        jup.parent = root;
+        this.animatedNodes.push({ node: jup, rotY: 0.18 });
+      }
+
+      // 23~25. 항성 (태양, 시리우스 A, 베텔게우스)
+      buildStar(root, tint, coronaHex, haloScale) {
+        const star = BABYLON.MeshBuilder.CreateSphere('star_' + tint, { diameter: 1.92, segments: 64 }, this.scene);
+        const mat = new BABYLON.StandardMaterial('starMat_' + tint, this.scene);
+        const tex = this.tex.getSolarTexture(tint);
+        mat.diffuseTexture = tex;
+        mat.emissiveTexture = tex;
+        mat.emissiveColor = new BABYLON.Color3(1.0, 0.95, 0.9);
+        star.material = mat;
+        star.parent = root;
+
+        const corona = BABYLON.MeshBuilder.CreateSphere('corona_' + tint, { diameter: 2.0 * haloScale, segments: 32 }, this.scene);
+        const cMat = new BABYLON.StandardMaterial('coronaMat_' + tint, this.scene);
+        cMat.emissiveColor = BABYLON.Color3.FromHexString(coronaHex);
+        cMat.alpha = 0.24;
+        cMat.emissiveFresnelParameters = new BABYLON.FresnelParameters();
+        cMat.emissiveFresnelParameters.bias = 0.05;
+        cMat.emissiveFresnelParameters.power = 2.6;
+        cMat.emissiveFresnelParameters.leftColor = BABYLON.Color3.FromHexString(coronaHex);
+        cMat.emissiveFresnelParameters.rightColor = BABYLON.Color3.Black();
+        corona.material = cMat;
+        corona.parent = root;
+
+        this.animatedNodes.push({ node: star, rotY: 0.07 });
+      }
+
+      // 26. 태양계: 동심원 궤도 + 공전 행성
+      buildSolarSystem(root) {
+        const sunDot = BABYLON.MeshBuilder.CreateSphere('ssSun', { diameter: 0.12, segments: 12 }, this.scene);
+        sunDot.material = this.createMaterial('ssSunMat', '#facc15', '#fbbf24', 1.0);
+        sunDot.parent = root;
+
+        const orbits = [
+          { r: 0.16, c: '#94a3b8', speed: 1.8 }, // 수성
+          { r: 0.24, c: '#fcd34d', speed: 1.3 }, // 금성
+          { r: 0.33, c: '#38bdf8', speed: 1.0 }, // 지구
+          { r: 0.43, c: '#f87171', speed: 0.8 }, // 화성
+          { r: 0.62, c: '#fb923c', speed: 0.45 }, // 목성
+          { r: 0.78, c: '#fde047', speed: 0.32 }, // 토성
+          { r: 0.90, c: '#67e8f9', speed: 0.22 }, // 천왕성
+          { r: 1.00, c: '#60a5fa', speed: 0.16 }  // 해왕성
+        ];
+
+        orbits.forEach((o, idx) => {
+          const ring = BABYLON.MeshBuilder.CreateTorus('ssOrbit_' + idx, { diameter: o.r * 2, thickness: 0.008, tessellation: 72 }, this.scene);
+          ring.material = this.createMaterial('ssOrbMat_' + idx, o.c, o.c, 0.55);
+          ring.parent = root;
+
+          const pivot = new BABYLON.TransformNode('ssPiv_' + idx, this.scene);
+          pivot.rotation.y = idx * 1.1;
+          pivot.parent = root;
+
+          const planet = BABYLON.MeshBuilder.CreateSphere('ssPl_' + idx, { diameter: idx >= 4 ? 0.045 : 0.028, segments: 10 }, this.scene);
+          planet.position.x = o.r;
+          planet.material = this.createMaterial('ssPlMat_' + idx, o.c, o.c, 1.0);
+          planet.parent = pivot;
+
+          this.animatedNodes.push({ node: pivot, rotY: o.speed });
+        });
+        root.rotation.x = 0.38;
+      }
+
+      // 27. 오르트 구름: 구형 얼음 천체 포인트 클라우드
+      buildOortCloud(root) {
+        const pcs = new BABYLON.PointsCloudSystem('oortPCS', 2.2, this.scene);
+        pcs.addPoints(2200, (particle) => {
+          const u = Math.random();
+          const v = Math.random();
+          const theta = u * 2.0 * Math.PI;
+          const phi = Math.acos(2.0 * v - 1.0);
+          const r = 0.55 + Math.pow(Math.random(), 0.6) * 0.45;
+          particle.position.set(
+            r * Math.sin(phi) * Math.cos(theta),
+            r * Math.sin(phi) * Math.sin(theta),
+            r * Math.cos(phi)
+          );
+          particle.color = new BABYLON.Color4(0.65, 0.85, 1.0, 0.75);
+        });
+        pcs.buildMeshAsync().then((mesh) => {
+          mesh.parent = root;
+          this.animatedNodes.push({ node: mesh, rotY: 0.03 });
+        });
+      }
+
+      // 28. 오리온 성운: 발광 가스 볼륨 클라우드
+      buildNebula(root) {
+        const pcs = new BABYLON.PointsCloudSystem('nebulaPCS', 9.0, this.scene);
+        const palette = [
+          new BABYLON.Color4(0.96, 0.32, 0.65, 0.45),
+          new BABYLON.Color4(0.55, 0.36, 0.96, 0.42),
+          new BABYLON.Color4(0.22, 0.78, 0.98, 0.45),
+          new BABYLON.Color4(1.0, 0.88, 0.95, 0.75)
+        ];
+        pcs.addPoints(1400, (p, i) => {
+          const r = Math.pow(Math.random(), 0.7) * 0.95;
+          const a = Math.random() * Math.PI * 2;
+          const b = (Math.random() - 0.5) * Math.PI;
+          p.position.set(
+            Math.cos(a) * Math.cos(b) * r,
+            Math.sin(b) * r * 0.75,
+            Math.sin(a) * Math.cos(b) * r
+          );
+          p.color = palette[i % palette.length];
+        });
+        pcs.buildMeshAsync().then((mesh) => {
+          mesh.parent = root;
+          this.animatedNodes.push({ node: mesh, rotY: 0.04 });
+        });
+      }
+
+      // 29~30. 나선은하 (우리은하 / 안드로메다 은하)
+      buildGalaxy(root, isAndromeda) {
+        const core = BABYLON.MeshBuilder.CreateSphere('galCore_' + isAndromeda, { diameter: 0.34, segments: 24 }, this.scene);
+        core.scaling.y = 0.45;
+        core.material = this.createMaterial('galCoreMat_' + isAndromeda, '#fef3c7', '#fbbf24', 0.95);
+        core.parent = root;
+
+        const pcs = new BABYLON.PointsCloudSystem('galPCS_' + isAndromeda, 2.5, this.scene);
+        const starCount = 5500;
+        const arms = isAndromeda ? 2 : 4;
+        pcs.addPoints(starCount, (p, i) => {
+          const armIdx = i % arms;
+          const dist = Math.pow(Math.random(), 0.72) * 0.98;
+          const spinAngle = dist * 4.8 + (armIdx * Math.PI * 2) / arms;
+          const spread = (Math.random() - 0.5) * (0.28 + dist * 0.35);
+          const angle = spinAngle + spread;
+          const thickness = (1.0 - dist * 0.7) * 0.09 * (Math.random() - 0.5);
+
+          p.position.set(Math.cos(angle) * dist, thickness, Math.sin(angle) * dist);
+          if (dist < 0.25) {
+            p.color = new BABYLON.Color4(1.0, 0.9, 0.65, 0.9);
+          } else if (isAndromeda) {
+            p.color = new BABYLON.Color4(0.78, 0.68, 1.0, 0.85);
+          } else {
+            p.color = new BABYLON.Color4(0.55, 0.82, 1.0, 0.85);
+          }
+        });
+        pcs.buildMeshAsync().then((mesh) => {
+          mesh.parent = root;
+        });
+
+        root.rotation.x = isAndromeda ? 0.68 : 0.45;
+        root.rotation.z = isAndromeda ? -0.35 : 0.2;
+        this.animatedNodes.push({ node: root, rotY: 0.06 });
+      }
+
+      // 31. 국부 은하군
+      buildLocalGroup(root) {
+        const members = [
+          { pos: [-0.35, -0.1, 0.1], size: 0.32, c: '#38bdf8' }, // 우리은하
+          { pos: [0.38, 0.15, -0.12], size: 0.44, c: '#c084fc' }, // 안드로메다
+          { pos: [0.22, -0.22, 0.25], size: 0.20, c: '#818cf8' }, // 삼각형자리 은하
+          { pos: [-0.45, -0.25, 0.22], size: 0.12, c: '#93c5fd' }  // 대마젤란 은하
+        ];
+        members.forEach((m, i) => {
+          const disc = BABYLON.MeshBuilder.CreateDisc('lg_' + i, { radius: m.size, tessellation: 24 }, this.scene);
+          disc.position.set(...m.pos);
+          disc.rotation.set(0.6 + i * 0.3, i * 0.5, 0);
+          disc.material = this.createMaterial('lgMat_' + i, m.c, m.c, 0.85);
+          disc.material.backFaceCulling = false;
+          disc.parent = root;
+        });
+      }
+
+      // 32. 처녀자리 초은하단
+      buildSupercluster(root) {
+        const pcs = new BABYLON.PointsCloudSystem('virgoPCS', 4.5, this.scene);
+        pcs.addPoints(1800, (p) => {
+          const r = Math.pow(Math.random(), 1.3) * 0.95;
+          const a = Math.random() * Math.PI * 2;
+          const b = (Math.random() - 0.5) * Math.PI;
+          p.position.set(Math.cos(a) * Math.cos(b) * r, Math.sin(b) * r * 0.45, Math.sin(a) * Math.cos(b) * r);
+          p.color = new BABYLON.Color4(0.75, 0.65, 1.0, 0.85);
+        });
+        pcs.buildMeshAsync().then((m) => { m.parent = root; });
+        this.animatedNodes.push({ node: root, rotY: 0.04 });
+      }
+
+      // 33. 라니아케아 초은하단 (거대 인력체로 흐르는 유선 구조)
+      buildLaniakea(root) {
+        const lines = [];
+        const streams = 55;
+        for (let s = 0; s < streams; s++) {
+          const pts = [];
+          const startTheta = (s / streams) * Math.PI * 2 + Math.sin(s) * 0.4;
+          const startPhi = ((s * 7) % 13) / 13 * Math.PI - Math.PI / 2;
+          for (let step = 0; step <= 16; step++) {
+            const t = step / 16;
+            const r = 0.98 * (1 - t * 0.82);
+            const curve = Math.sin(t * Math.PI) * 0.25;
+            pts.push(new BABYLON.Vector3(
+              Math.cos(startTheta + curve) * Math.cos(startPhi) * r,
+              Math.sin(startPhi + curve * 0.5) * r * 0.65,
+              Math.sin(startTheta + curve) * Math.cos(startPhi) * r
+            ));
+          }
+          lines.push(pts);
+        }
+        const streamMesh = BABYLON.MeshBuilder.CreateLineSystem('laniakeaStreams', { lines }, this.scene);
+        streamMesh.color = new BABYLON.Color3(0.95, 0.48, 0.78);
+        streamMesh.alpha = 0.75;
+        streamMesh.parent = root;
+
+        const attractor = BABYLON.MeshBuilder.CreateSphere('greatAttractor', { diameter: 0.22, segments: 16 }, this.scene);
+        attractor.material = this.createMaterial('gaMat', '#ffffff', '#f472b6', 1.0);
+        attractor.parent = root;
+        this.animatedNodes.push({ node: root, rotY: 0.05 });
+      }
+
+      // 34. 우주 거대 필라멘트 (3D Cosmic Web)
+      buildCosmicWeb(root) {
+        const nodes = [];
+        const nodeCount = 34;
+        for (let i = 0; i < nodeCount; i++) {
+          const r = 0.25 + this.tex.hash(i, 1.1) * 0.72;
+          const theta = this.tex.hash(i, 2.2) * Math.PI * 2;
+          const phi = Math.acos(2 * this.tex.hash(i, 3.3) - 1);
+          nodes.push(new BABYLON.Vector3(
+            r * Math.sin(phi) * Math.cos(theta),
+            r * Math.sin(phi) * Math.sin(theta),
+            r * Math.cos(phi)
+          ));
+        }
+
+        const lines = [];
+        for (let i = 0; i < nodeCount; i++) {
+          for (let j = i + 1; j < nodeCount; j++) {
+            if (BABYLON.Vector3.Distance(nodes[i], nodes[j]) < 0.62) {
+              const mid = BABYLON.Vector3.Center(nodes[i], nodes[j]);
+              mid.scaleInPlace(0.92);
+              lines.push([nodes[i], mid, nodes[j]]);
+            }
+          }
+        }
+        const webLines = BABYLON.MeshBuilder.CreateLineSystem('cosmicWebLines', { lines }, this.scene);
+        webLines.color = new BABYLON.Color3(0.35, 0.78, 1.0);
+        webLines.alpha = 0.72;
+        webLines.parent = root;
+
+        const pcs = new BABYLON.PointsCloudSystem('webGalaxies', 2.4, this.scene);
+        pcs.addPoints(1600, (p, idx) => {
+          const line = lines[idx % lines.length];
+          const t = Math.random();
+          const base = BABYLON.Vector3.Lerp(line[0], line[2], t);
+          p.position.set(
+            base.x + (Math.random() - 0.5) * 0.08,
+            base.y + (Math.random() - 0.5) * 0.08,
+            base.z + (Math.random() - 0.5) * 0.08
+          );
+          p.color = new BABYLON.Color4(0.75, 0.92, 1.0, 0.85);
+        });
+        pcs.buildMeshAsync().then((m) => { m.parent = root; });
+        this.animatedNodes.push({ node: root, rotY: 0.03 });
+      }
+
+      // 35. 관측 가능한 우주 (CMB 외곽 구체 + 내부 우주 필라멘트)
+      buildObservableUniverse(root) {
+        const cmbSphere = BABYLON.MeshBuilder.CreateSphere('cmbShell', { diameter: 2.0, segments: 64 }, this.scene);
+        const cmbMat = new BABYLON.StandardMaterial('cmbMat', this.scene);
+        cmbMat.diffuseTexture = this.tex.getCMBTexture();
+        cmbMat.emissiveTexture = cmbMat.diffuseTexture;
+        cmbMat.emissiveColor = new BABYLON.Color3(0.85, 0.85, 0.9);
+        cmbMat.alpha = 0.42;
+        cmbMat.backFaceCulling = false;
+        cmbSphere.material = cmbMat;
+        cmbSphere.parent = root;
+
+        // 내부 우주 거대구조 코어
+        const innerWeb = new BABYLON.TransformNode('innerUniverseWeb', this.scene);
+        innerWeb.scaling.set(0.88, 0.88, 0.88);
+        innerWeb.parent = root;
+        this.buildCosmicWeb(innerWeb);
+
+        this.animatedNodes.push({ node: cmbSphere, rotY: 0.025 });
+      }
+
+      buildFallbackSphere(root, hex) {
+        const s = BABYLON.MeshBuilder.CreateSphere('fb', { diameter: 2.0, segments: 24 }, this.scene);
+        s.material = this.createMaterial('fbMat', hex, hex, 0.9);
+        s.parent = root;
+      }
+
+      // 매 프레임 불리는 움직임 함수를 등록한다. fn(dt, t): dt=지난 시간(초), t=누적 시간(초).
+      // root 가 꺼져 있으면 쉬고, root 가 지워지면 목록에서 빠진다.
+      addTicker(root, fn) {
+        (this.tickers || (this.tickers = [])).push({ root, fn });
+      }
+
+      updateAnimations(dt) {
+        this.time = (this.time || 0) + dt;
+        if (this.tickers) {
+          this.tickers = this.tickers.filter((k) => !k.root.isDisposed());
+          for (const k of this.tickers) if (k.root.isEnabled()) k.fn(dt, this.time);
+        }
+        for (const item of this.animatedNodes) {
+          if (!item.node || !item.node.isEnabled()) continue;
+          if (item.rotY) item.node.rotation.y += item.rotY * dt;
+          if (item.rotX) item.node.rotation.x += item.rotX * dt;
+          if (item.rotZ) item.node.rotation.z += item.rotZ * dt;
+        }
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 4. 메인 애플리케이션 컨트롤러 (4K 파이프라인, 62자릿수 로그 엔진, 비교 스튜디오)
+    // ----------------------------------------------------------------------------
+    class ScaleOfUniverseApp {
+      constructor() {
+        this.canvas = document.getElementById('renderCanvas');
+        this.labelsContainer = document.getElementById('labelsContainer');
+
+        // 로그 스케일 상태 (-35.3 ~ +27.3)
+        this.currentExponent = 7.105; // 시작: 지구 (10^7.1 m)
+        this.targetExponent = 7.105;
+        this.BASE_VISUAL_SIZE = 3.4; // 지금 척도와 크기가 같은 대상의 화면 반지름
+        this.ANCHOR_X = 7.2;         // 크기순 줄의 왼쪽 끝 (가장 작은 것이 모이는 곳)
+        this.VIEW_X = 1.2;           // 카메라가 바라보는 곳 (설명 카드에 가리지 않게 조금 오른쪽)
+
+        // 모드 상태: 'explore' | 'compare'
+        this.mode = 'explore';
+        this.compareIdA = 'earth';
+        this.compareIdB = 'jupiter';
+        this.selectedObject = null;
+        this.isAutoTour = false;
+        this.autoTourDirection = 1;
+
+        this.objectMap = new Map();
+        this.meshNodes = new Map();
+        this.labelElements = new Map();
+        this.compareNodeA = null;
+        this.compareNodeB = null;
+
+        this.initEngine();
+        this.initScene();
+        this.initObjects();
+        this.initUI();
+        this.startRenderLoop();
+      }
+
+      initEngine() {
+        this.engine = new BABYLON.Engine(this.canvas, true, {
+          preserveDrawingBuffer: false,
+          stencil: true,
+          powerPreference: 'high-performance',
+          antialias: true
+        });
+        this.applyQualityMode('native');
+        window.addEventListener('resize', () => {
+          this.engine.resize();
+          this.updateResolutionBadge();
+        });
+      }
+
+      applyQualityMode(mode) {
+        const dpr = window.devicePixelRatio || 1;
+        const native = 1 / Math.min(dpr, 2);
+        let level = native;
+        if (mode === 'ultra') {
+          level = native * 0.75; // 화면 픽셀보다 1.33배 촘촘하게 그린다 (슈퍼샘플링)
+        } else if (mode === 'standard') {
+          level = Math.max(1, native * 1.5); // 성능 우선
+        }
+        this.engine.setHardwareScalingLevel(level);
+        this.engine.resize();
+        this.updateResolutionBadge();
+      }
+
+      updateResolutionBadge() {
+        const w = this.engine.getRenderWidth();
+        const h = this.engine.getRenderHeight();
+        const badge = document.getElementById('resolutionBadge');
+        if (badge) {
+          badge.textContent = `${w}×${h}`;
+        }
+      }
+
+      initScene() {
+        this.scene = new BABYLON.Scene(this.engine);
+        this.scene.clearColor = new BABYLON.Color4(0.008, 0.014, 0.032, 1.0);
+
+        // 360도 궤도 카메라
+        this.camera = new BABYLON.ArcRotateCamera(
+          'mainCam',
+          -Math.PI / 2,
+          Math.PI / 2.18,
+          15.5,
+          new BABYLON.Vector3(this.VIEW_X, -0.75, 0),
+          this.scene
+        );
+        this.camera.attachControl(this.canvas, true);
+        this.camera.lowerRadiusLimit = 5;
+        this.camera.upperRadiusLimit = 48.0;
+        this.camera.wheelPrecision = 999999; // 기본 반경 휠 줌 비활성화 (로그 스케일 줌으로 대체)
+        this.camera.panningSensibility = 0;
+        this.camera.inertia = 0.88;
+
+        // 3점 우주 조명 구성
+        const hemiLight = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0.3, 1, 0.2), this.scene);
+        hemiLight.intensity = 0.42;
+        hemiLight.groundColor = new BABYLON.Color3(0.12, 0.16, 0.28);
+
+        const keyLight = new BABYLON.DirectionalLight('keyLight', new BABYLON.Vector3(-0.6, -0.4, 0.7), this.scene);
+        keyLight.intensity = 0.9;
+
+        const rimLight = new BABYLON.DirectionalLight('rimLight', new BABYLON.Vector3(0.7, 0.5, -0.6), this.scene);
+        rimLight.diffuse = new BABYLON.Color3(0.45, 0.72, 1.0);
+        rimLight.intensity = 0.22;
+
+        // 4K UHD 후처리 파이프라인 (MSAA 4x, Bloom, ACES Tone Mapping, Sharpen)
+        const pipeline = new BABYLON.DefaultRenderingPipeline('uhdPipeline', true, this.scene, [this.camera]);
+        pipeline.samples = 4;
+        pipeline.bloomEnabled = true;
+        pipeline.bloomThreshold = 0.72;
+        pipeline.bloomWeight = 0.38;
+        pipeline.bloomKernel = 64;
+        pipeline.bloomScale = 0.5;
+        pipeline.toneMappingEnabled = true;
+        pipeline.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
+        pipeline.sharpenEnabled = true;
+        pipeline.sharpen.edgeAmount = 0.22;
+
+        // 항성·입자·은하 발광 레이어
+        this.glowLayer = new BABYLON.GlowLayer('glowLayer', this.scene, {
+          mainTextureSamples: 4,
+          blurKernelSize: 32
+        });
+        this.glowLayer.intensity = 0.45;
+        // 스스로 빛나는 것(별·입자·성운)만 번지게 한다. 지구·달처럼 빛을 반사하는 천체는 제외
+        this.glowLayer.customEmissiveColorSelector = (mesh, subMesh, material, result) => {
+          const e = material && material.emissiveColor;
+          const lum = e ? 0.2126 * e.r + 0.7152 * e.g + 0.0722 * e.b : 0;
+          const lit = material && material.diffuseTexture && !material.emissiveTexture;
+          if (!e || lit || lum < 0.3 || /earth|moon|jupiter/i.test(mesh.name)) result.set(0, 0, 0, 1);
+          else result.set(e.r, e.g, e.b, material.alpha);
+        };
+
+        // 배경 심우주 별 필드 (4,500개 항성)
+        this.createDeepSpaceStarfield();
+
+        // 현재 척도를 알려주는 3D 기준 동심원 격자 링
+        this.createScaleReferenceRings();
+
+        // 프로시저럴 텍스처 & 빌더 초기화
+        this.texFactory = new ProceduralTextureFactory(this.scene);
+        this.builder = new UniverseObjectBuilder(this.scene, this.texFactory, this.glowLayer);
+      }
+
+      createDeepSpaceStarfield() {
+        const starPCS = new BABYLON.PointsCloudSystem('bgStars', 2.0, this.scene);
+        starPCS.addPoints(4500, (p) => {
+          const r = 140 + Math.random() * 120;
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          p.position.set(
+            r * Math.sin(phi) * Math.cos(theta),
+            r * Math.sin(phi) * Math.sin(theta),
+            r * Math.cos(phi)
+          );
+          const b = 0.45 + Math.random() * 0.55;
+          const tint = Math.random();
+          if (tint < 0.25) {
+            p.color = new BABYLON.Color4(0.72 * b, 0.86 * b, 1.0 * b, 0.9);
+          } else if (tint < 0.45) {
+            p.color = new BABYLON.Color4(1.0 * b, 0.88 * b, 0.72 * b, 0.9);
+          } else {
+            p.color = new BABYLON.Color4(b, b, b, 0.85);
+          }
+        });
+        starPCS.buildMeshAsync();
+      }
+
+      // 눈금자: 대상들 아래에 놓인 막대. 길이가 항상 10ⁿ m 를 뜻한다 (척도가 바뀌면 줄어들다가 10배짜리로 바뀐다)
+      createScaleReferenceRings() {
+        const R0 = this.BASE_VISUAL_SIZE;
+        this.refRingGroup = new BABYLON.TransformNode('ruler', this.scene);
+        this.refRingGroup.position.set(-this.ANCHOR_X, -(R0 + 0.6), 0);
+        const mat = new BABYLON.StandardMaterial('rulerMat', this.scene);
+        mat.emissiveColor = new BABYLON.Color3(0.25, 0.62, 0.95); mat.disableLighting = true; mat.alpha = 0.85;
+        const bar = BABYLON.MeshBuilder.CreateBox('rulerBar', { width: 2 * R0, height: 0.035, depth: 0.035 }, this.scene);
+        bar.position.x = R0; bar.material = mat; bar.parent = this.refRingGroup; bar.isPickable = false;
+        for (let i = 0; i <= 10; i++) {   // 10등분 눈금
+          const t = BABYLON.MeshBuilder.CreateBox('rulerTick' + i, { width: 0.03, height: i % 5 === 0 ? 0.42 : 0.2, depth: 0.03 }, this.scene);
+          t.position.set(2 * R0 * i / 10, 0, 0); t.material = mat; t.parent = this.refRingGroup; t.isPickable = false;
+        }
+      }
+
+      initObjects() {
+        UNIVERSE_OBJECTS.forEach((obj) => {
+          this.objectMap.set(obj.id, obj);
+          const node = this.builder.build(obj);
+          this.meshNodes.set(obj.id, node);
+
+          // 3D 투영 라벨 핀 생성
+          const pin = document.createElement('div');
+          pin.className = 'label-pin hidden';
+          pin.innerHTML = `
+            <div class="px-2.5 py-1 rounded-xl bg-slate-950/85 border border-slate-700/80 backdrop-blur-md shadow-lg flex items-center gap-1.5 whitespace-nowrap">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${obj.accent}; box-shadow: 0 0 8px ${obj.accent};"></span>
+              <span class="text-[11px] font-bold text-white">${obj.name}</span>
+              <span class="text-[10px] font-mono-tech text-slate-400">10<sup>${obj.log10Size.toFixed(1)}</sup>m</span>
+            </div>
+          `;
+          pin.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.selectObject(obj, true);
+          });
+          this.labelsContainer.appendChild(pin);
+          this.labelElements.set(obj.id, pin);
+        });
+
+        // 3D 피킹 클릭 이벤트
+        this.scene.onPointerObservable.add((pointerInfo) => {
+          if (pointerInfo.type === BABYLON.PointerEventTypes.POINTERTAP) {
+            const pick = pointerInfo.pickInfo;
+            let n = pick && pick.hit ? pick.pickedMesh : null;
+            while (n && !(n.metadata && n.metadata.objData)) n = n.parent;
+            if (n && this.mode === 'explore') this.selectObject(n.metadata.objData, false);
+          }
+        });
+      }
+
+      initUI() {
+        const slider = document.getElementById('scaleSlider');
+        const quickSelect = document.getElementById('quickObjectSelect');
+        const compareA = document.getElementById('compareSelectA');
+        const compareB = document.getElementById('compareSelectB');
+
+        // 드롭다운 옵션 채우기
+        UNIVERSE_OBJECTS.forEach((obj) => {
+          const optText = `[10^${obj.log10Size.toFixed(1)}m] ${obj.name}`;
+          quickSelect.add(new Option(optText, obj.id));
+          compareA.add(new Option(optText, obj.id));
+          compareB.add(new Option(optText, obj.id));
+        });
+        compareA.value = this.compareIdA;
+        compareB.value = this.compareIdB;
+
+        // 마우스 휠 연속 로그 스케일 줌
+        this.canvas.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          if (this.mode !== 'explore') return;
+          this.isAutoTour = false;
+          this.updateAutoTourButton();
+          const delta = Math.sign(e.deltaY) * Math.min(Math.abs(e.deltaY) * 0.0045, 0.65);
+          this.setTargetExponent(this.targetExponent + delta);
+        }, { passive: false });
+
+        // 슬라이더 조작
+        slider.addEventListener('input', (e) => {
+          this.isAutoTour = false;
+          this.updateAutoTourButton();
+          this.setTargetExponent(parseFloat(e.target.value));
+        });
+
+        // 빠른 점프 버튼
+        document.querySelectorAll('.cat-jump-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (this.mode !== 'explore') this.switchMode('explore');
+            this.isAutoTour = false;
+            this.updateAutoTourButton();
+            this.setTargetExponent(parseFloat(btn.dataset.exp));
+          });
+        });
+
+        // +/- 줌 버튼
+        document.getElementById('btnZoomInScale').addEventListener('click', () => {
+          this.isAutoTour = false;
+          this.updateAutoTourButton();
+          this.setTargetExponent(this.targetExponent - 0.85);
+        });
+        document.getElementById('btnZoomOutScale').addEventListener('click', () => {
+          this.isAutoTour = false;
+          this.updateAutoTourButton();
+          this.setTargetExponent(this.targetExponent + 0.85);
+        });
+
+        // 사물 바로가기 선택
+        quickSelect.addEventListener('change', (e) => {
+          if (!e.target.value) return;
+          const obj = this.objectMap.get(e.target.value);
+          if (obj) {
+            if (this.mode !== 'explore') this.switchMode('explore');
+            this.selectObject(obj, true);
+          }
+          e.target.value = '';
+        });
+
+        // 자동 투어 버튼
+        document.getElementById('btnAutoTour').addEventListener('click', () => {
+          if (this.mode !== 'explore') this.switchMode('explore');
+          this.isAutoTour = !this.isAutoTour;
+          this.updateAutoTourButton();
+        });
+
+        // 모드 전환 (자유 탐험 vs 3D 나란히 비교)
+        document.getElementById('btnModeExplore').addEventListener('click', () => this.switchMode('explore'));
+        document.getElementById('btnModeCompare').addEventListener('click', () => this.switchMode('compare'));
+
+        // 비교 대상 변경 이벤트
+        compareA.addEventListener('change', (e) => {
+          this.compareIdA = e.target.value;
+          this.rebuildCompareScene();
+        });
+        compareB.addEventListener('change', (e) => {
+          this.compareIdB = e.target.value;
+          this.rebuildCompareScene();
+        });
+
+        // 비교 프리셋 버튼
+        document.querySelectorAll('.compare-preset').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            this.compareIdA = btn.dataset.a;
+            this.compareIdB = btn.dataset.b;
+            compareA.value = this.compareIdA;
+            compareB.value = this.compareIdB;
+            this.rebuildCompareScene();
+          });
+        });
+
+        // 상세 카드 닫기 / 포커스 / 비교 전송
+        document.getElementById('btnCloseDetail').addEventListener('click', () => this.hideDetailCard());
+        document.getElementById('btnFocusObject').addEventListener('click', () => {
+          if (this.selectedObject) {
+            if (this.mode !== 'explore') this.switchMode('explore');
+            this.setTargetExponent(this.selectedObject.log10Size);
+          }
+        });
+        document.getElementById('btnSendToCompare').addEventListener('click', () => {
+          if (!this.selectedObject) return;
+          this.compareIdA = this.selectedObject.id;
+          // 선택한 객체보다 약 1~3자릿수 큰 인접 대상을 B로 자동 페어링
+          const idx = this.sortedObjects.indexOf(this.selectedObject);
+          const nextObj = this.sortedObjects[idx + 1] || this.sortedObjects[idx - 1];
+          this.compareIdB = nextObj.id;
+          compareA.value = this.compareIdA;
+          compareB.value = this.compareIdB;
+          this.switchMode('compare');
+        });
+
+        // 화질 모드 전환
+        document.getElementById('qualitySelect').addEventListener('change', (e) => {
+          this.applyQualityMode(e.target.value);
+        });
+
+        // 도움말 모달
+        const helpModal = document.getElementById('helpModal');
+        document.getElementById('btnToggleHelp').addEventListener('click', () => helpModal.classList.remove('hidden'));
+        document.getElementById('btnCloseHelp').addEventListener('click', () => helpModal.classList.add('hidden'));
+        document.getElementById('btnConfirmHelp').addEventListener('click', () => helpModal.classList.add('hidden'));
+
+        // 크기 사다리: 이전·다음 대상으로 이동 (버튼, ← → 키)
+        this.sortedObjects = [...UNIVERSE_OBJECTS].sort((a, b) => a.log10Size - b.log10Size);
+        document.getElementById('btnPrevObject').addEventListener('click', () => this.stepObject(-1));
+        document.getElementById('btnNextObject').addEventListener('click', () => this.stepObject(1));
+        window.addEventListener('keydown', (e) => {
+          if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+          if (e.key === 'ArrowLeft') this.stepObject(-1);
+          else if (e.key === 'ArrowRight') this.stepObject(1);
+          else if (e.key === ' ') { e.preventDefault(); document.getElementById('btnAutoTour').click(); }
+        });
+
+        // 초기 지구 선택 표시
+        this.selectObject(this.objectMap.get('earth'), false);
+      }
+
+      setTargetExponent(val) {
+        this.targetExponent = Math.max(-35.3, Math.min(27.3, val));
+        document.getElementById('scaleSlider').value = this.targetExponent.toFixed(2);
+      }
+
+      updateAutoTourButton() {
+        const icon = document.getElementById('autoTourIcon');
+        const text = document.getElementById('autoTourText');
+        if (this.isAutoTour) {
+          icon.textContent = '⏸';
+          text.textContent = '투어 중지';
+        } else {
+          icon.textContent = '▶';
+          text.textContent = '자동 투어';
+        }
+      }
+
+      selectObject(obj, moveCamera = true) {
+        this.selectedObject = obj;
+        if (moveCamera) {
+          this.setTargetExponent(obj.log10Size);
+        }
+
+        const card = document.getElementById('detailCard');
+        document.getElementById('detailCategory').textContent = obj.category;
+        document.getElementById('detailName').textContent = obj.name.includes('(') ? obj.name : `${obj.name} (${obj.enName})`;
+        this.updateLearningPanel(obj);
+        document.getElementById('detailSubName').textContent = obj.summary;
+        document.getElementById('detailMetric').textContent = obj.metricStr;
+        document.getElementById('detailReadable').textContent = obj.readableStr;
+        document.getElementById('detailDesc').textContent = obj.desc;
+
+        card.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      }
+
+      // 선택한 대상의 크기를 사람 키·빛의 속도·축소 모형으로 바꿔 보여 준다 (모두 log10Size 에서 계산)
+      updateLearningPanel(obj) {
+        const size = Math.pow(10, obj.log10Size), HUMAN = 1.75, C = 299792458, EARTH = 1.2742e7;
+        const r = size / HUMAN;
+        document.getElementById('learnHuman').textContent = obj.id === 'human' ? '🧍 이 앱의 기준: 사람 키 1.75 m'
+          : r >= 1 ? `🧍 사람 키의 약 ${koBig(r)}배` : `🧍 사람 키의 약 ${koBig(1 / r)}분의 1`;
+        document.getElementById('learnLight').textContent = `💡 빛이 끝에서 끝까지 가는 데 ${humanTime(size / C)}`;
+        // 축소·확대 모형: 지구를 지름 1 cm 구슬로 줄였을 때(큰 것) / 원자를 지름 1 cm 구슬로 키웠을 때(작은 것)
+        let model;
+        if (obj.log10Size >= 6) model = obj.id === 'earth' ? '🔮 지구를 1 cm 구슬로 줄이면, 태양은 약 1.1 m 공이고 117 m 떨어져 있습니다'
+          : `🔮 지구를 1 cm 구슬로 줄이면 이것은 ${humanLength(size / EARTH * 0.01)}`;
+        else if (obj.log10Size <= -4) model = obj.id === 'hydrogen' ? '🔮 수소 원자를 1 cm 구슬로 키우면, 사람 키는 약 1억 6,500만 km(지구~태양 거리보다 조금 큼)가 됩니다'
+          : `🔮 수소 원자를 1 cm 구슬로 키우면 이것은 ${humanLength(size / 1.06e-10 * 0.01)}`;
+        else model = `🔮 한 줄로 늘어놓으면 지구 지름에 약 ${koBig(EARTH / size)}개`;
+        document.getElementById('learnModel').textContent = model;
+
+        const note = document.getElementById('detailNote');
+        note.textContent = obj.note ? '⚠ 알아두기: ' + obj.note : '';
+        note.classList.toggle('hidden', !obj.note);
+
+        const sorted = this.sortedObjects, i = sorted.indexOf(obj), prev = sorted[i - 1], next = sorted[i + 1];
+        const fill = (o, nameId, ratioId, btnId, txt) => {
+          document.getElementById(nameId).textContent = o ? o.name : '—';
+          document.getElementById(ratioId).textContent = o ? txt(Math.pow(10, Math.abs(o.log10Size - obj.log10Size))) : '';
+          document.getElementById(btnId).disabled = !o;
+          document.getElementById(btnId).style.opacity = o ? '1' : '0.4';
+        };
+        fill(prev, 'prevName', 'prevRatio', 'btnPrevObject', (k) => `약 ${koBig(k)}분의 1`);
+        fill(next, 'nextName', 'nextRatio', 'btnNextObject', (k) => `약 ${koBig(k)}배`);
+      }
+
+      // 크기 순서로 한 칸 이동 (dir: -1 작은 쪽, +1 큰 쪽)
+      stepObject(dir) {
+        const sorted = this.sortedObjects;
+        let i = this.selectedObject ? sorted.indexOf(this.selectedObject) : -1;
+        if (i < 0) { // 선택한 것이 없으면 지금 척도에서 가장 가까운 대상부터
+          i = sorted.reduce((best, o, k) => Math.abs(o.log10Size - this.currentExponent) < Math.abs(sorted[best].log10Size - this.currentExponent) ? k : best, 0) - dir;
+        }
+        const o = sorted[Math.max(0, Math.min(sorted.length - 1, i + dir))];
+        if (this.mode !== 'explore') this.switchMode('explore');
+        this.isAutoTour = false; this.updateAutoTourButton();
+        this.selectObject(o, true);
+      }
+
+      hideDetailCard() {
+        const card = document.getElementById('detailCard');
+        card.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+      }
+
+      // 모드 전환: 자유 탐험 <-> 3D 나란히 비교
+      switchMode(newMode) {
+        this.mode = newMode;
+        this.isAutoTour = false;
+        this.updateAutoTourButton();
+
+        const btnExplore = document.getElementById('btnModeExplore');
+        const btnCompare = document.getElementById('btnModeCompare');
+        const comparePanel = document.getElementById('comparePanel');
+        const bottomDock = document.getElementById('bottomDock');
+
+        if (newMode === 'explore') {
+          btnExplore.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-sky-500 text-white shadow-md shadow-sky-500/30';
+          btnCompare.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-slate-300 hover:text-white';
+          comparePanel.classList.add('hidden');
+          bottomDock.classList.remove('hidden');
+          this.refRingGroup.setEnabled(true);
+          this.clearCompareNodes();
+          this.camera.setTarget(new BABYLON.Vector3(this.VIEW_X, -0.75, 0));
+          this.camera.radius = 15.5;
+          this.camera.alpha = -Math.PI / 2; this.camera.beta = Math.PI / 2.18;
+        } else {
+          btnCompare.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-all bg-amber-500 text-slate-950 shadow-md shadow-amber-500/30';
+          btnExplore.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-slate-300 hover:text-white';
+          comparePanel.classList.remove('hidden');
+          bottomDock.classList.add('hidden');
+          this.refRingGroup.setEnabled(false);
+
+          // 탐험 모드 객체 숨기기
+          this.meshNodes.forEach((node) => node.setEnabled(false));
+          this.labelElements.forEach((pin) => pin.classList.add('hidden'));
+          if (this.rulerPin) this.rulerPin.classList.add('hidden');
+          this.rebuildCompareScene();
+        }
+      }
+
+      clearCompareNodes() {
+        if (this.compareNodeA) { this.compareNodeA.dispose(); this.compareNodeA = null; }
+        if (this.compareNodeB) { this.compareNodeB.dispose(); this.compareNodeB = null; }
+        if (this.compareLabelA) { this.compareLabelA.remove(); this.compareLabelA = null; }
+        if (this.compareLabelB) { this.compareLabelB.remove(); this.compareLabelB = null; }
+        // 지워진 노드를 애니메이션 목록에서 뺀다 (안 빼면 비교할 때마다 목록이 계속 불어난다)
+        this.builder.animatedNodes = this.builder.animatedNodes.filter((a) => a.node && !a.node.isDisposed());
+      }
+
+      // 3D 나란히 비교 모드 씬 구성 (실제 비율 1:1 입체 배치)
+      rebuildCompareScene() {
+        this.clearCompareNodes();
+        const objA = this.objectMap.get(this.compareIdA);
+        const objB = this.objectMap.get(this.compareIdB);
+        if (!objA || !objB) return;
+
+        // 두 객체의 로그 크기 차이 계산
+        const diffExp = objB.log10Size - objA.log10Size;
+        const ratio = Math.pow(10, Math.abs(diffExp));
+
+        // 화면에 가장 보기 좋게 담기도록 큰 쪽 반지름을 4.8 단위로 정규화 (최대 500배 비율까지 표현, 초과 시 클램핑 안내)
+        const clampedDiff = Math.max(-2.7, Math.min(2.7, diffExp));
+        let radiusA, radiusB;
+        if (clampedDiff >= 0) {
+          radiusB = 4.8;
+          radiusA = radiusB / Math.pow(10, clampedDiff);
+        } else {
+          radiusA = 4.8;
+          radiusB = radiusA / Math.pow(10, -clampedDiff);
+        }
+
+        const gap = 1.4;
+        const span = 2 * radiusA + gap + 2 * radiusB;      // 두 물체와 사이 간격을 합친 전체 폭
+        const posAX = -span / 2 + radiusA;                 // 전체가 화면 가운데에 오도록 배치
+        const posBX = span / 2 - radiusB;
+        const clamped = Math.abs(diffExp) > 2.7;
+
+        this.compareNodeA = this.builder.build(objA);
+        this.compareNodeA.scaling.set(radiusA, radiusA, radiusA);
+        this.compareNodeA.position.set(posAX, 0, 0);
+
+        this.compareNodeB = this.builder.build(objB);
+        this.compareNodeB.scaling.set(radiusB, radiusB, radiusB);
+        this.compareNodeB.position.set(posBX, 0, 0);
+
+        // 비교 라벨 생성
+        this.compareLabelA = this.createComparePin(objA, '#38bdf8');
+        this.compareLabelB = this.createComparePin(objB, '#fbbf24');
+
+        // 비율 텍스트 업데이트
+        const titleEl = document.getElementById('compareRatioTitle');
+        const descEl = document.getElementById('compareRatioDesc');
+        const larger = diffExp >= 0 ? objB : objA;
+        const smaller = diffExp >= 0 ? objA : objB;
+
+        if (Math.abs(diffExp) < 0.01) {
+          titleEl.textContent = '두 대상의 물리적 크기가 거의 같습니다 (1 : 1)';
+          descEl.textContent = `${objA.name}(${objA.metricStr})와 ${objB.name}(${objB.metricStr})는 동일한 척도 수준입니다.`;
+          document.getElementById('compareScaleNote').textContent = '실제 비율 1:1 렌더링';
+        } else {
+          const ratioStr = ratio >= 10000 ? `${koBig(ratio)}배 (10^${Math.abs(diffExp).toFixed(1)})` : `${ratio.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}배`;
+          const volStr = Math.abs(diffExp) <= 4 ? ` (3차원 부피로는 약 ${koBig(Math.pow(ratio, 3))}배)` : '';
+          titleEl.textContent = `${larger.name}이(가) ${smaller.name}보다 직경 약 ${ratioStr} 큼`;
+          descEl.textContent = `${smaller.name}(${smaller.metricStr}) 대비 ${larger.name}(${larger.metricStr})의 크기 비교입니다${volStr}.`
+            + (clamped ? ` ⚠ 실제 비율로 그리면 작은 쪽이 점보다 작아 보이지 않습니다. 화면에는 약 500배 차이까지만 줄여서 그렸습니다. 실제 차이는 10^${Math.abs(diffExp).toFixed(1)}배입니다.` : ' 화면의 두 모형은 실제 비율 그대로입니다.');
+          document.getElementById('compareScaleNote').textContent = clamped ? '비율 축소 표시 (실제 차이가 너무 큼)' : '실제 비율 1:1 렌더링';
+        }
+
+        this.camera.setTarget(BABYLON.Vector3.Zero());
+        this.camera.radius = 16.5;
+      }
+
+      createComparePin(obj, borderColor) {
+        const pin = document.createElement('div');
+        pin.className = 'label-pin';
+        pin.innerHTML = `
+          <div class="px-3 py-1.5 rounded-xl bg-slate-950/90 border backdrop-blur-md shadow-xl text-center" style="border-color:${borderColor}">
+            <div class="text-xs font-black text-white">${obj.name}</div>
+            <div class="text-[10px] font-mono-tech text-slate-300">${obj.metricStr}</div>
+          </div>
+        `;
+        this.labelsContainer.appendChild(pin);
+        return pin;
+      }
+
+      // 로그 지수를 사람이 읽기 쉬운 한국어 단위로 변환
+      formatHumanScale(exp) {
+        return '약 ' + humanLength(Math.pow(10, exp));
+      }
+
+      // 매 프레임 62자릿수 로그 스케일 엔진 업데이트
+      updateLogScaleSpace(dt) {
+        if (this.isAutoTour) {
+          this.targetExponent += this.autoTourDirection * dt * 1.15;
+          if (this.targetExponent >= 27.1) this.autoTourDirection = -1;
+          if (this.targetExponent <= -35.0) this.autoTourDirection = 1;
+          document.getElementById('scaleSlider').value = this.targetExponent.toFixed(2);
+        }
+
+        // 부드러운 감쇠 보간
+        this.currentExponent += (this.targetExponent - this.currentExponent) * Math.min(1, dt * 8.5);
+
+        // 상단 HUD 척도 텍스트 갱신
+        const sign = this.currentExponent >= 0 ? '+' : '';
+        document.getElementById('currentScaleExp').textContent = `10^${sign}${this.currentExponent.toFixed(2)} m`;
+        document.getElementById('currentScaleHuman').textContent = `(${this.formatHumanScale(this.currentExponent)})`;
+
+        // 기준 동심원 격자 링 맥동 스케일링 (10^n 주기마다 부드럽게 리셋)
+        const frac = this.currentExponent - Math.floor(this.currentExponent);
+        const ringScale = Math.pow(10, -frac);
+        this.refRingGroup.scaling.set(ringScale, 1, 1);
+        const n = Math.floor(this.currentExponent);
+        if (n !== this._ringN) { this._ringN = n; document.getElementById('ringInfo').textContent = `📏 아래 눈금자의 길이 = 10${sup(n)} m (${humanLength(Math.pow(10, n))}) · 눈금자가 새로 길어질 때마다 10배`; }
+
+        const engineWidth = this.engine.getRenderWidth();
+        const engineHeight = this.engine.getRenderHeight();
+        const dprFactorX = this.canvas.clientWidth / engineWidth;
+        const dprFactorY = this.canvas.clientHeight / engineHeight;
+        const viewport = this.camera.viewport.toGlobal(engineWidth, engineHeight);
+
+        // 눈금자 끝에 길이를 적은 이름표
+        if (!this.rulerPin) {
+          this.rulerPin = document.createElement('div');
+          this.rulerPin.className = 'label-pin';
+          this.rulerPin.style.pointerEvents = 'none';
+          this.rulerPin.innerHTML = '<div class="px-2 py-0.5 rounded-lg bg-slate-950/80 border border-sky-500/40 text-[11px] font-mono-tech font-bold text-sky-300 whitespace-nowrap"></div>';
+          this.labelsContainer.appendChild(this.rulerPin);
+        }
+        {
+          const n = Math.floor(this.currentExponent), len = 2 * this.BASE_VISUAL_SIZE * ringScale;
+          const pr = BABYLON.Vector3.Project(new BABYLON.Vector3(-this.ANCHOR_X + len / 2, -(this.BASE_VISUAL_SIZE + 0.6) - 0.3, 0), BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
+          this.rulerPin.style.left = `${pr.x * dprFactorX}px`; this.rulerPin.style.top = `${pr.y * dprFactorY + 34}px`;
+          this.rulerPin.firstChild.textContent = `10${sup(n)} m = ${humanLength(Math.pow(10, n))}`;
+          this.rulerPin.classList.toggle('hidden', !(pr.z > 0 && pr.z < 1));
+        }
+
+        // ── 크기순 한 줄 배치 ──
+        // 가장 작은 것부터 왼쪽→오른쪽으로 서로 닿을 듯이 늘어놓는다. 모든 길이가 같은 비율로 줄어들므로
+        // 척도를 키우면 지금 보던 것은 왼쪽으로 작아지며 물러나고, 다음으로 큰 것이 오른쪽에서 들어와 나란히 선다.
+        const R0 = this.BASE_VISUAL_SIZE, sorted = this.sortedObjects;
+        let cursor = -this.ANCHOR_X;      // 지금까지 놓은 것들의 오른쪽 끝
+        let pairK = 0;
+        for (let i = 0; i < sorted.length; i++) {
+          const obj = sorted[i], node = this.meshNodes.get(obj.id), pin = this.labelElements.get(obj.id);
+          const relExp = obj.log10Size - this.currentExponent;
+          if (relExp <= 0.6) pairK = i;   // 화면에 충분히 들어온 것 중 가장 큰 것
+          if (relExp > 1.05) {            // 아직 화면 밖 멀리 있는 큰 것들
+            if (node.isEnabled()) node.setEnabled(false);
+            pin.classList.add('hidden');
+            continue;
+          }
+          const r = Math.pow(10, relExp) * R0;
+          const gap = 0.16 * r;           // 앞의 것과 띄우는 간격 (자기 크기에 비례)
+          let cx = cursor + gap + r;
+          cursor = cx + r;
+          if (relExp < -2.6) {            // 너무 작아 점보다 작은 것
+            if (node.isEnabled()) node.setEnabled(false);
+            pin.classList.add('hidden');
+            continue;
+          }
+          // 막 들어오는 큰 것은 오른쪽 바깥에서 미끄러져 들어온다
+          const k = Math.max(0, Math.min(1, (relExp - 0.75) / 0.3));
+          cx += k * k * (3 - 2 * k) * 34;
+          if (!node.isEnabled()) node.setEnabled(true);
+          node.scaling.set(r, r, r);
+          node.position.set(cx, 0, 0);
+
+          // 이름표: 물체 위쪽. 화면보다 큰 것은 보이는 왼쪽 가장자리 근처에 붙인다
+          const big = r > 6.5;
+          const labelWorldPos = new BABYLON.Vector3(big ? cx - r + 3.2 : cx, big ? 6.2 : r * 1.06 + 0.35, 0);
+          const projected = BABYLON.Vector3.Project(labelWorldPos, BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
+          if (projected.z > 0 && projected.z < 1 && relExp > -1.35 && k < 0.6) {
+            pin.classList.remove('hidden');
+            pin.style.left = `${projected.x * dprFactorX}px`;
+            pin.style.top = `${projected.y * dprFactorY}px`;
+            pin.style.opacity = Math.max(0.35, 1.0 - Math.min(1, Math.abs(relExp) / 1.5)).toFixed(2);
+          } else {
+            pin.classList.add('hidden');
+          }
+        }
+
+        // 지금 나란히 선 두 대상과 그 배율
+        if (pairK !== this._pairK) {
+          this._pairK = pairK;
+          const a = sorted[pairK - 1], b = sorted[pairK], el = document.getElementById('pairBanner');
+          el.innerHTML = '';
+          const mk = (t, c) => { const sp = document.createElement('span'); sp.textContent = t; sp.className = c; el.appendChild(sp); };
+          if (a) {
+            mk(a.name, 'font-bold text-white'); mk(' 보다 ', 'text-slate-400'); mk(b.name, 'font-bold text-white');
+            mk(' 이(가) ', 'text-slate-400'); mk(`약 ${koBig(Math.pow(10, b.log10Size - a.log10Size))}배`, 'font-black text-amber-300'); mk(' 큽니다', 'text-slate-400');
+          } else mk(b.name + ' — 물리학이 다루는 가장 작은 길이', 'font-bold text-white');
+        }
+      }
+
+      // 비교 모드 라벨 투영 업데이트
+      updateCompareLabels() {
+        if (!this.compareNodeA || !this.compareNodeB) return;
+        const engineWidth = this.engine.getRenderWidth();
+        const engineHeight = this.engine.getRenderHeight();
+        const dprX = this.canvas.clientWidth / engineWidth;
+        const dprY = this.canvas.clientHeight / engineHeight;
+        const viewport = this.camera.viewport.toGlobal(engineWidth, engineHeight);
+
+        [
+          { node: this.compareNodeA, pin: this.compareLabelA },
+          { node: this.compareNodeB, pin: this.compareLabelB }
+        ].forEach(({ node, pin }) => {
+          if (!node || !pin) return;
+          const topPos = node.position.add(new BABYLON.Vector3(0, node.scaling.y + 0.65, 0));
+          const proj = BABYLON.Vector3.Project(topPos, BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
+          if (proj.z > 0 && proj.z < 1) {
+            pin.classList.remove('hidden');
+            pin.style.left = `${proj.x * dprX}px`;
+            pin.style.top = `${proj.y * dprY}px`;
+          } else {
+            pin.classList.add('hidden');
+          }
+        });
+      }
+
+      startRenderLoop() {
+        // 로딩 화면 페이드 아웃
+        setTimeout(() => {
+          const loader = document.getElementById('loadingScreen');
+          loader.style.opacity = '0';
+          setTimeout(() => loader.remove(), 700);
+        }, 450);
+
+        this.engine.runRenderLoop(() => {
+          const dt = Math.min(this.engine.getDeltaTime() / 1000, 0.05);
+          this.builder.updateAnimations(dt);
+
+          if (this.mode === 'explore') {
+            this.updateLogScaleSpace(dt);
+          } else {
+            this.updateCompareLabels();
+          }
+
+          this.scene.render();
+        });
+      }
+    }
+
+    /*__PARTS__*/
+
+    // 페이지 로드 완료 후 3D 엔진 구동
+    function showFatal(title, detail) {
+      const st = document.getElementById('loadingStatus');
+      if (!st) return;
+      st.innerHTML = '';
+      const t = document.createElement('div'); t.textContent = '⚠ ' + title; t.style.cssText = 'color:#fca5a5;font-weight:700;margin-bottom:6px';
+      const d = document.createElement('div'); d.textContent = detail; d.style.cssText = 'color:#cbd5e1;font-size:12px;max-width:560px;text-align:center;line-height:1.6;padding:0 16px';
+      st.append(t, d);
+    }
+    window.addEventListener('DOMContentLoaded', () => {
+      if (typeof BABYLON === 'undefined') {
+        showFatal('3D 엔진(Babylon.js)을 불러오지 못했습니다', '이 파일은 인터넷에서 3D 엔진과 글꼴을 받아 옵니다. 인터넷 연결을 확인한 뒤 새로 고침(F5) 해 주세요.');
+        return;
+      }
+      try {
+        window.scaleApp = new ScaleOfUniverseApp();
+      } catch (err) {
+        console.error(err);
+        showFatal('시작하는 중 오류가 났습니다', String(err && err.message || err));
+      }
+    });
+  </script>
+</body>
+</html>
