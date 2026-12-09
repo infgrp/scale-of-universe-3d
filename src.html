@@ -357,6 +357,11 @@
   <!-- 하단 컨트롤 독 (스케일 슬라이더, 카테고리 점프, 자동 투어) -->
   <footer id="bottomDock" class="fixed bottom-3 left-3 right-3 z-30 flex flex-col gap-2 pointer-events-none">
     <!-- 지금 나란히 선 두 대상의 배율 -->
+    <div id="zoomCounter" class="fixed left-4 top-[100px] z-20 pointer-events-none opacity-0 transition-opacity duration-500 rounded-2xl bg-slate-950/80 border border-sky-400/40 px-4 py-2">
+      <div class="flex items-baseline gap-2"><span class="text-[11px] font-bold text-sky-300">이번 이동에서</span><span id="zoomCounterMain" class="text-3xl font-black text-amber-300 font-mono-tech"></span></div>
+      <div id="zoomCounterVerb" class="text-[12px] font-bold text-slate-200"></div>
+      <div id="zoomCounterTotal" class="text-[11px] text-slate-400 mt-0.5"></div>
+    </div>
     <div class="flex justify-center pointer-events-none"><div id="pairBanner" class="glass-panel rounded-full px-5 py-2 text-[15px] text-center"></div></div>
     <div class="flex justify-center pointer-events-none hidden"><div id="modelCaveat" class="rounded-xl bg-slate-950/75 border border-amber-400/30 px-3 py-1 text-[11px] leading-snug text-amber-100 text-center max-w-3xl"></div></div>
     <!-- 빠른 영역 점프 칩 -->
@@ -845,6 +850,66 @@
         builder: 'sirius',
         accent: '#7dd3fc',
         offset: [0.45, -0.1, -0.2]
+      },
+      {
+        id: 'pollux',
+        model: '표면의 얼룩무늬(대류 세포)는 상상해서 그린 것이며 실제로는 관측된 적이 없습니다. 색은 실제보다 진합니다.',
+        name: '폴룩스',
+        enName: 'Pollux',
+        category: '행성 · 항성',
+        log10Size: 10.101, // 1.26 × 10^10 m (9.06 R☉)
+        metricStr: '1.26 × 10¹⁰ m',
+        readableStr: '약 1,260만 km (태양의 약 9배)',
+        summary: '쌍둥이자리에서 가장 밝은 주황색 거성',
+        desc: '지구에서 약 34광년 떨어진, 태양에서 가장 가까운 거성입니다. 중심의 수소를 다 쓰고 부풀어 올라 지름이 태양의 약 9배가 되었습니다. 태양도 약 50억 년 뒤에는 이런 거성 단계를 거칩니다. 둘레에서 목성보다 무거운 행성이 발견되었습니다.',
+        builder: 'pollux',
+        accent: '#ffb347',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'arcturus',
+        model: '표면의 얼룩무늬(대류 세포)는 상상해서 그린 것입니다. 색은 실제보다 진합니다.',
+        name: '아르크투루스',
+        enName: 'Arcturus',
+        category: '행성 · 항성',
+        log10Size: 10.548, // 3.53 × 10^10 m (25.4 R☉)
+        metricStr: '3.53 × 10¹⁰ m',
+        readableStr: '약 3,530만 km (태양의 약 25배)',
+        summary: '봄철 밤하늘에서 가장 밝은 목동자리의 주황색 거성',
+        desc: '지구에서 약 37광년 떨어진, 밤하늘에서 네 번째로 밝은 별입니다. 질량은 태양과 비슷하지만 나이가 더 많아(약 70억 년) 이미 거성으로 부풀었습니다. 지름은 태양의 약 25배, 밝기는 약 170배입니다.',
+        builder: 'arcturus',
+        accent: '#ff9a3c',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'aldebaran',
+        model: '표면의 얼룩무늬(대류 세포)는 상상해서 그린 것입니다. 색은 실제보다 진합니다.',
+        name: '알데바란',
+        enName: 'Aldebaran',
+        category: '행성 · 항성',
+        log10Size: 10.798, // 6.28 × 10^10 m (45.1 R☉)
+        metricStr: '6.28 × 10¹⁰ m',
+        readableStr: '약 6,280만 km (태양의 약 45배)',
+        summary: '황소자리의 붉은 눈을 이루는 주황색 거성',
+        desc: '지구에서 약 65광년 떨어진 거성입니다. 태양 자리에 놓으면 표면이 수성 궤도의 절반 가까이까지 옵니다. 표면 온도는 약 3,900 K로 태양보다 낮아 주황빛으로 보이지만, 표면적이 넓어 태양보다 약 400배 밝습니다.',
+        builder: 'aldebaran',
+        accent: '#ff7a2e',
+        offset: [0, 0, 0]
+      },
+      {
+        id: 'rigel',
+        model: '함께 도는 짝별들은 그리지 않았습니다. 둘레의 빛은 눈부심 표현이며, 거리와 크기는 추정값(약 ±10%)입니다.',
+        name: '리겔',
+        enName: 'Rigel',
+        category: '행성 · 항성',
+        log10Size: 11.041, // 1.10 × 10^11 m (78.9 R☉)
+        metricStr: '1.10 × 10¹¹ m',
+        readableStr: '약 1억 1천만 km (태양의 약 79배)',
+        summary: '오리온자리의 발을 이루는 청백색 초거성',
+        desc: '지구에서 약 860광년 떨어진 청백색 초거성입니다. 표면 온도가 약 12,000 K로 매우 뜨겁고, 태양보다 약 12만 배 밝습니다. 태양 자리에 놓으면 표면이 수성 궤도 근처까지 옵니다. 질량이 태양의 약 20배라 수명이 짧아 언젠가 초신성으로 폭발합니다.',
+        builder: 'rigel',
+        accent: '#9cc4ff',
+        offset: [0, 0, 0]
       },
       {
         id: 'betelgeuse',
@@ -1393,6 +1458,10 @@
           case 'jupiter': this.buildJupiter(root); break;
           case 'sun': this.buildStar(root, 'sun', '#ffaa22', 1.15); break;
           case 'sirius': this.buildStar(root, 'sirius', '#7dd3fc', 1.2); break;
+          case 'pollux': this.buildStar(root, 'pollux', '#ffb347', 1.2); break;
+          case 'arcturus': this.buildStar(root, 'arcturus', '#ff9a3c', 1.2); break;
+          case 'aldebaran': this.buildStar(root, 'aldebaran', '#ff7a2e', 1.2); break;
+          case 'rigel': this.buildStar(root, 'rigel', '#9cc4ff', 1.25); break;
           case 'betelgeuse': this.buildStar(root, 'betelgeuse', '#ff3b1f', 1.25); break;
           case 'solarsystem': this.buildSolarSystem(root); break;
           case 'oort': this.buildOortCloud(root); break;
@@ -2397,10 +2466,51 @@
       }
 
       // 눈금자: 대상들 아래에 놓인 막대. 길이가 항상 10ⁿ m 를 뜻한다 (척도가 바뀌면 줄어들다가 10배짜리로 바뀐다)
+      // 척도가 바뀌는 것이 눈에 보이게 하는 장치
+      //  · 기준 원: 지름이 10의 거듭제곱(…, 1 m, 10 m, 100 m, …)인 원. 척도를 키우면 가운데로 오그라들고 바깥에서 10배 큰 원이 들어온다
+      //  · 흐르는 점: 모든 척도에 고르게 뿌린 점들. 척도를 키우면 가운데로 빨려 들어간다 (움직일 때만 밝아짐)
+      createZoomFx() {
+        const B = BABYLON, scene = this.scene;
+        this.zoomFx = new B.TransformNode('zoomFx', scene);
+        const pts = [];
+        for (let i = 0; i <= 128; i++) { const a = i / 128 * Math.PI * 2; pts.push(new B.Vector3(Math.cos(a), Math.sin(a), 0)); }
+        this.decadeRings = []; this.decadePins = [];
+        for (let q = 0; q < 3; q++) {
+          const ring = B.MeshBuilder.CreateLines('decadeRing' + q, { points: pts }, scene);
+          ring.color = new B.Color3(0.4, 0.78, 1.0); ring.isPickable = false; ring.parent = this.zoomFx;
+          this.glowLayer.addExcludedMesh(ring);
+          this.decadeRings.push(ring);
+          const pin = document.createElement('div');
+          pin.className = 'label-pin hidden'; pin.style.pointerEvents = 'none'; pin.style.transform = 'translate(-50%, 0)';
+          pin.innerHTML = '<div class="px-2 py-0.5 rounded-lg bg-slate-950/80 border border-sky-500/40 text-[11px] font-bold text-sky-300 whitespace-nowrap"></div>';
+          this.labelsContainer.appendChild(pin);
+          this.decadePins.push(pin);
+        }
+        // 점: 반지름이 1~10 사이에 로그 균등하게 퍼진 한 묶음을 10배씩 키운 네 겹으로 쓴다 → 끝없이 이어지는 흐름
+        const N = 420, pos = new Float32Array(N * 3);
+        let seed = 12345; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < N; i++) {
+          const rr = Math.pow(10, rnd()), th = rnd() * Math.PI * 2, cz = rnd() * 2 - 1, sz = Math.sqrt(1 - cz * cz);
+          pos[i * 3] = rr * sz * Math.cos(th); pos[i * 3 + 1] = rr * sz * Math.sin(th); pos[i * 3 + 2] = rr * cz;
+        }
+        this.zoomDots = [];
+        for (let j = 0; j < 4; j++) {
+          const m = new B.Mesh('zoomDots' + j, scene);
+          const vd = new B.VertexData(); vd.positions = pos; vd.indices = Array.from({ length: N }, (_, k) => k); vd.applyToMesh(m);
+          const mat = new B.StandardMaterial('zoomDotsMat' + j, scene);
+          mat.emissiveColor = new B.Color3(0.75, 0.9, 1.0); mat.diffuseColor = new B.Color3(0, 0, 0); mat.specularColor = new B.Color3(0, 0, 0);
+          mat.disableLighting = true; mat.pointsCloud = true; mat.pointSize = 2.6; mat.disableDepthWrite = true; mat.alpha = 0;
+          m.material = mat; m.isPickable = false; m.parent = this.zoomFx; m.alwaysSelectAsActiveMesh = true;
+          this.glowLayer.addExcludedMesh(m);
+          this.zoomDots.push(m);
+        }
+      }
+
       createScaleReferenceRings() {
         const R0 = this.BASE_VISUAL_SIZE;
         this.refRingGroup = new BABYLON.TransformNode('ruler', this.scene);
         this.refRingGroup.position.set(-this.ANCHOR_X, -(R0 + 0.6), 0);
+        this.createZoomFx();
         const mat = new BABYLON.StandardMaterial('rulerMat', this.scene);
         mat.emissiveColor = new BABYLON.Color3(0.25, 0.62, 0.95); mat.disableLighting = true; mat.alpha = 0.85;
         const bar = BABYLON.MeshBuilder.CreateBox('rulerBar', { width: 2 * R0, height: 0.035, depth: 0.035 }, this.scene);
@@ -2425,8 +2535,10 @@
               <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${obj.accent}; box-shadow: 0 0 8px ${obj.accent};"></span>
               <span class="text-[17px] font-black text-white">${obj.name}</span>
               <span class="text-[13px] font-bold text-amber-200">${obj.readableStr}</span>
-              <span class="tiny-note hidden text-[12px] font-bold text-rose-300">· 너무 작아 안 보임 ▸</span>
+              <span class="tiny-note hidden text-[12px] font-bold text-rose-300">· 너무 작아 안 보임</span>
+              <span class="tip-right hidden text-[13px] leading-none -mr-1" style="color:${obj.accent}">▶</span>
             </div>
+            <div class="tip-down text-center text-[11px] leading-none -mt-0.5" style="color:${obj.accent}">▼</div>
           `;
           pin.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -2596,7 +2708,7 @@
         const to = Math.max(-35.3, Math.min(27.3, val));
         this.setTargetExponent(to);
         const d = Math.abs(to - this.currentExponent);
-        this.tween = { from: this.currentExponent, to, u: 0, dur: dur || Math.min(8, 4.0 + d * 0.5) };
+        this.tween = { from: this.currentExponent, to, u: 0, dur: dur || Math.min(12, 4.5 + d * 0.9) };
       }
 
       setTargetExponent(val) {
@@ -2717,7 +2829,7 @@
           btnCompare.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-slate-300 hover:text-white';
           comparePanel.classList.add('hidden');
           bottomDock.classList.remove('hidden');
-          this.refRingGroup.setEnabled(true);
+          this.refRingGroup.setEnabled(true); this.zoomFx.setEnabled(true);
           this.clearCompareNodes();
           this.camera.setTarget(new BABYLON.Vector3(this.VIEW_X, -0.75, 0));
           this.camera.radius = 15.5;
@@ -2727,7 +2839,9 @@
           btnExplore.className = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-slate-300 hover:text-white';
           comparePanel.classList.remove('hidden');
           bottomDock.classList.add('hidden');
-          this.refRingGroup.setEnabled(false);
+          this.refRingGroup.setEnabled(false); this.zoomFx.setEnabled(false);
+          this.decadePins.forEach((pn) => pn.classList.add('hidden'));
+          document.getElementById('zoomCounter').classList.add('opacity-0');
 
           // 탐험 모드 객체 숨기기
           this.meshNodes.forEach((node) => node.setEnabled(false));
@@ -2909,7 +3023,7 @@
         const rb = rad(kb), ra = kb > 0 ? rad(kb - 1) : 0, rc = hasC ? rad(kb + 1) : 0;
         const m = ss(v);
         const xb = (kb > 0 ? ra + G / 2 : 0) * (1 - m) + (-(R0 + G / 2)) * m;
-        const ta = hasC ? ss(c01(v / 0.5)) : 0;       // a 가 떠나는 진행도
+        const ta = hasC ? Math.max(ss(c01(v / 0.5)), ss(c01((1 - rb / R0) / 0.5))) : 0;       // a 가 떠나는 진행도
         const slide = 34 * (1 - ss(c01(v / 0.75)));   // c 가 오른쪽 밖에서 미끄러져 들어오는 거리
         const place = new Map();
         if (kb > 0 && ta < 1) place.set(kb - 1, { x: xb - rb - G - ra - 26 * ta, z: 34 * ta, r: ra, fade: 1 - ta, left: true });
@@ -2936,19 +3050,61 @@
           // 이름표: 비교하는 대상마다 크게. 작은 왼쪽 것은 이름표를 왼쪽으로 빼서 옆의 큰 것과 겹치지 않게 한다
           const leftLimb = pl.x - pl.r;
           const onScreen = leftLimb < camX + halfW - 1.5 && pl.x + pl.r > camX - halfW;
-          const small = pl.left && pl.r < 1.3;
-          const lx = small ? pl.x + pl.r : Math.max(leftLimb + Math.min(pl.r, 2.2), Math.min(pl.x, camX + halfW - 2.5));
-          const ly = Math.min(pl.r * 1.04 + 0.4, 3.7);
+          const small = pl.r < 1.3 && i <= kb;      // 작은 것: 이름표를 바로 왼쪽 옆에 붙인다
+          const lx = small ? leftLimb - 0.06 : Math.max(leftLimb + Math.min(pl.r, 2.2), Math.min(pl.x, camX + halfW - 2.5));
+          const ly = small ? 0 : Math.min(pl.r * 0.97 + 0.05, 3.7);
+          if (pin._small !== small) {
+            pin._small = small;
+            pin.querySelector('.tip-right').classList.toggle('hidden', !small);
+            pin.querySelector('.tip-down').classList.toggle('hidden', small);
+          }
           const projected = BABYLON.Vector3.Project(new BABYLON.Vector3(lx, ly, pl.z), BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
           if (onScreen && projected.z > 0 && projected.z < 1 && pl.fade > 0.25) {
             pin.classList.remove('hidden');
             pin.style.left = `${projected.x * dprFactorX}px`;
             pin.style.top = `${projected.y * dprFactorY}px`;
-            pin.style.transform = small ? 'translate(-100%, -100%)' : '';
+            pin.style.transform = small ? 'translate(-100%, -50%)' : '';
             pin.style.opacity = pl.fade.toFixed(2);
           } else {
             pin.classList.add('hidden');
           }
+        }
+
+        // ── 확대·축소 실감 장치 갱신 ──
+        {
+          const fl = Math.floor(E), frac = E - fl;
+          const sp = Math.abs(E - (this._lastE === undefined ? E : this._lastE)) / Math.max(dt, 1e-3); this._lastE = E;
+          this._zoomSpeed = (this._zoomSpeed || 0) + (Math.min(1, sp / 0.2) - (this._zoomSpeed || 0)) * Math.min(1, dt * 4);
+          this.zoomFx.position.x = xb;
+          this.decadeRings.forEach((ring, q) => {
+            const n = fl - 1 + q, rr = R0 * Math.pow(10, n - E);      // 지름 10^n m 인 원의 화면 반지름
+            ring.scaling.set(rr, rr, rr);
+            ring.alpha = 0.6 * c01((rr - 0.1) / 0.5) * c01((30 - rr) / 20);
+            const pin = this.decadePins[q];
+            const pr = BABYLON.Vector3.Project(new BABYLON.Vector3(xb, -rr, 0), BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
+            if (rr > 0.6 && rr < 4.3 && pr.z > 0 && pr.z < 1) {
+              if (pin._n !== n) { pin._n = n; pin.firstChild.textContent = `○ 지름 10${sup(n)} m = ${humanLength(Math.pow(10, n))}`; }
+              pin.style.left = `${pr.x * dprFactorX}px`; pin.style.top = `${pr.y * dprFactorY + 3}px`;
+              pin.style.opacity = c01((rr - 0.6) / 0.4).toFixed(2);
+              pin.classList.remove('hidden');
+            } else pin.classList.add('hidden');
+          });
+          this.zoomDots.forEach((m, jj) => {
+            const L = jj - 2 - frac, sc = R0 * Math.pow(10, L);      // 겹마다 10배씩 큰 같은 점 묶음
+            m.scaling.set(sc, sc, sc);
+            m.material.alpha = c01(L + 3) * c01(1 - L) * (0.05 + 0.75 * this._zoomSpeed);
+          });
+
+          // 배율 카운터: 이번 이동에서 화면이 몇 배 넓어졌는지 실시간으로 센다
+          const zc = document.getElementById('zoomCounter');
+          if (this.tween && Math.abs(E - this.tween.from) > 0.01) {
+            const d = Math.abs(E - this.tween.from), out = this.tween.to > this.tween.from;
+            document.getElementById('zoomCounterMain').textContent = `${d < 12 ? koBig(Math.pow(10, d)) : '10' + sup(Math.round(d))}배`;
+            document.getElementById('zoomCounterVerb').textContent = out ? '더 넓게 보는 중 (축소)' : '더 가까이 보는 중 (확대)';
+            zc.classList.remove('opacity-0'); this._zcHold = 3.0;
+          } else if (this._zcHold > 0) { this._zcHold -= dt; if (this._zcHold <= 0) zc.classList.add('opacity-0'); }
+          const nP = Math.round(E + 34.79);
+          if (nP !== this._nP) { this._nP = nP; document.getElementById('zoomCounterTotal').textContent = `지금 화면 = 플랑크 길이의 10${sup(Math.max(0, nP))}배 · 관측 가능한 우주의 10${sup(Math.min(0, Math.round(E - 26.94)))}배`; }
         }
 
         // 카메라 옆 위치는 고정 (짝 전체가 화면 가운데에 오도록 배치했으므로)

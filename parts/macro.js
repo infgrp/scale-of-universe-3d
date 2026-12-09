@@ -659,8 +659,8 @@
               }
             }
           });
-        } else if (tint === 'sirius') {
-          // A형 주계열성: 바깥층이 복사층이라 쌀알무늬가 거의 없다 → 아주 옅은 얼룩만
+        } else if (tint === 'sirius' || tint === 'rigel') {
+          // A형 주계열성 · B형 청백색 초거성: 바깥층이 복사층이라 쌀알무늬가 거의 없다 → 아주 옅은 얼룩만
           const w = 256, h = 128;
           tex = makeTex(this.scene, key, w, h, (data) => {
             for (let y = 0; y < h; y++) {
@@ -678,7 +678,11 @@
         } else {
           // 적색초거성: 별 지름에 맞먹는 거대 대류 세포 몇 개 (밝고 뜨거운 덩어리 + 어두운 경계)
           const w = 512, h = 256;
-          const RAMP = [[0, 70, 8, 2], [0.3, 160, 34, 6], [0.55, 232, 84, 16], [0.8, 255, 150, 50], [1, 255, 214, 130]];
+          // K형 주황색 거성(폴룩스·아르크투루스·알데바란)은 대류 세포가 더 잘고 색이 더 노랗다
+          const GK = { pollux: 1.1, arcturus: 1.0, aldebaran: 0.86 }[tint], giant = GK !== undefined, cs = giant ? 3.0 : 1;
+          const RAMP = giant
+            ? [[0, 130, 44 * GK, 6], [0.3, 212, 100 * GK, 22], [0.55, 250, 152 * GK, 52], [0.8, 255, 200 * GK, 108], [1, 255, Math.min(255, 232 * GK), 176]]
+            : [[0, 70, 8, 2], [0.3, 160, 34, 6], [0.55, 232, 84, 16], [0.8, 255, 150, 50], [1, 255, 214, 130]];
           tex = makeTex(this.scene, key, w, h, (data) => {
             for (let y = 0; y < h; y++) {
               const lat = (90 - (y + 0.5) / h * 180) * DEG, cl = Math.cos(lat), sl = Math.sin(lat);
@@ -686,9 +690,9 @@
                 const lon = ((x + 0.5) / w * 360 - 180) * DEG;
                 const dx = cl * Math.cos(lon), dy = sl, dz = cl * Math.sin(lon);
                 const wx = fbm(dx * 2 + 5, dy * 2, dz * 2, 3) - 0.5, wy = fbm(dx * 2, dy * 2 + 7, dz * 2, 3) - 0.5;
-                const cell = sstep(0.4, 0.6, fbm(dx * 1.5 + wx * 1.6 + 3.3, dy * 1.5 + wy * 1.6 + 1.1, dz * 1.5 - wx * 1.6 + 6.6, 2));
+                const cell = sstep(0.4, 0.6, fbm(dx * 1.5 * cs + wx * 1.6 + 3.3, dy * 1.5 * cs + wy * 1.6 + 1.1, dz * 1.5 * cs - wx * 1.6 + 6.6, 2));
                 const mid = fbm(dx * 7 + 2, dy * 7, dz * 7, 3) - 0.5, fine = fbm(dx * 24, dy * 24, dz * 24, 2) - 0.5;
-                ramp(RAMP, 0.16 + cell * 0.66 + mid * 0.55 + fine * 0.22, out, 0);
+                ramp(RAMP, giant ? 0.4 + cell * 0.36 + mid * 0.3 + fine * 0.14 : 0.16 + cell * 0.66 + mid * 0.55 + fine * 0.22, out, 0);
                 const i = (y * w + x) * 4;
                 data[i] = out[0]; data[i + 1] = out[1]; data[i + 2] = out[2]; data[i + 3] = 255;
               }
@@ -706,7 +710,7 @@
       if (this.cache[key]) return this.cache[key];
       const s = 256, col = B.Color3.FromHexString(hex), rnd = rng(tint.length * 77);
       const N = 360, st = new Float32Array(N);
-      const streams = tint === 'sun' ? 16 : tint === 'sirius' ? 0 : 9;
+      const streams = tint === 'sun' ? 16 : (tint === 'sirius' || tint === 'rigel') ? 0 : 9;
       for (let k = 0; k < streams; k++) {
         const a0 = Math.floor(rnd() * N), wd = 5 + rnd() * 14, amp = 0.35 + rnd() * 0.65;
         for (let j = -50; j <= 50; j++) { const idx = ((a0 + j) % N + N) % N; st[idx] = Math.max(st[idx], amp * Math.exp(-(j * j) / (wd * wd))); }
@@ -900,6 +904,10 @@
       const cfg = {
         sun: { R: 0.96, limb: [0.5, 0.3, 0.12], tiltDeg: 7.25, rot: -0.07 },
         sirius: { R: 0.96, limb: [0.5, 0.66, 1.0], tiltDeg: 0, rot: -0.1 },
+        pollux: { R: 0.96, limb: [0.5, 0.34, 0.14], tiltDeg: 0, rot: -0.05 },
+        arcturus: { R: 0.96, limb: [0.5, 0.28, 0.1], tiltDeg: 0, rot: -0.04 },
+        aldebaran: { R: 0.96, limb: [0.48, 0.2, 0.07], tiltDeg: 0, rot: -0.03 },
+        rigel: { R: 0.96, limb: [0.45, 0.6, 1.0], tiltDeg: 0, rot: -0.05 },
         betelgeuse: { R: 0.86, limb: [0.42, 0.1, 0.04], tiltDeg: 20, rot: -0.025 }
       }[tint] || { R: 0.96, limb: [0.5, 0.5, 0.5], tiltDeg: 0, rot: -0.07 };
       const R = cfg.R;
@@ -985,8 +993,10 @@
         pMat.emissiveColor = new B.Color3(0.92, 0.26, 0.12); pMat.disableLighting = true; pMat.alpha = 0.8;   // 원반 앞에서는 광구보다 어두운 '필라멘트'로, 가장자리에서는 붉은 홍염으로 보인다
         prom.material = pMat; prom.isPickable = false; prom.parent = star;
         this.addTicker(root, (dt, t) => { const k = 1 + 0.025 * Math.sin(t * 0.9); halo.scaling.set(k, k, k); halo.rotation.z = t * 0.012; });
-      } else if (tint === 'sirius') {
-        shell('glare_sirius', R * 1.03, '#bfe0ff', 0.4, 1.2, 0, 0);
+      } else if (tint === 'sirius' || tint === 'rigel') {
+        shell('glare_' + tint, R * 1.03, '#bfe0ff', 0.4, 1.2, 0, 0);
+      } else if (tint === 'pollux' || tint === 'arcturus' || tint === 'aldebaran') {
+        shell('atm_' + tint, R * 1.035, coronaHex, 0.4, 1.3, 0, 0);     // 거성의 옅은 바깥 대기
       } else {
         // 베텔게우스: 들쭉날쭉하고 넓게 퍼진 대기(여러 겹의 반투명 껍질) + 느린 맥동
         // (껍질은 항상 광구 바깥에 있어야 광구가 뚫고 나오지 않는다)
