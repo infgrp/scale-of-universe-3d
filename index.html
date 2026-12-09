@@ -278,6 +278,9 @@
     <!-- 알아두기: 가설·추정값·흔한 오개념 -->
     <div id="detailNote" class="hidden rounded-xl bg-amber-500/10 border border-amber-400/30 p-2.5 mb-3 text-[11px] leading-relaxed text-amber-100"></div>
 
+    <!-- 모형에서 실제와 다른 점: 과장·단순화 -->
+    <div id="detailModel" class="hidden rounded-xl bg-slate-900/85 border border-amber-400/25 p-2.5 mb-3 text-[11px] leading-relaxed text-slate-200"></div>
+
     <!-- 크기 감 잡기: 자동 계산 -->
     <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-2.5 mb-3">
       <div class="text-[10px] font-bold text-sky-300 mb-1.5">📏 크기 감 잡기</div>
@@ -355,6 +358,7 @@
   <footer id="bottomDock" class="fixed bottom-3 left-3 right-3 z-30 flex flex-col gap-2 pointer-events-none">
     <!-- 지금 나란히 선 두 대상의 배율 -->
     <div class="flex justify-center pointer-events-none"><div id="pairBanner" class="glass-panel rounded-full px-4 py-1.5 text-xs text-center"></div></div>
+    <div class="flex justify-center pointer-events-none hidden"><div id="modelCaveat" class="rounded-xl bg-slate-950/75 border border-amber-400/30 px-3 py-1 text-[11px] leading-snug text-amber-100 text-center max-w-3xl"></div></div>
     <!-- 빠른 영역 점프 칩 -->
     <div class="flex items-center justify-center gap-1.5 flex-wrap pointer-events-auto">
       <button class="cat-jump-btn glass-chip px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-200" data-exp="-34.8">⚛️ 플랑크·양자 (-35)</button>
@@ -370,9 +374,10 @@
     <div class="glass-panel rounded-2xl px-4 py-3 max-w-5xl w-full mx-auto pointer-events-auto">
       <div class="flex items-center gap-3">
         <!-- 자동 여행 버튼 -->
-        <button id="btnAutoTour" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-sky-500/30 border border-slate-700 hover:border-sky-400 text-xs font-bold text-sky-300 flex items-center gap-1.5 shrink-0 transition" title="자동 우주 여행 재생/일시정지">
+        <button id="btnAutoTour" class="relative overflow-hidden px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-sky-500/30 border border-slate-700 hover:border-sky-400 text-xs font-bold text-sky-300 flex items-center gap-1.5 shrink-0 transition" title="자동 우주 여행 재생/일시정지">
+          <span id="tourProgress" class="absolute left-0 bottom-0 h-[3px] bg-sky-400" style="width:0%"></span>
           <span id="autoTourIcon">▶</span>
-          <span class="hidden sm:inline" id="autoTourText">자동 투어</span>
+          <span class="hidden sm:inline" id="autoTourText">단계별 자동 투어</span>
         </button>
 
         <!-- 축소 버튼 -->
@@ -470,6 +475,7 @@
       // [1] 양자 · 소립자 (10^-35 m ~ 10^-14 m)
       {
         id: 'planck',
+        model: '격자와 거품은 상상도입니다. 이 크기의 시공간이 실제로 어떤지는 아무도 모릅니다.',
         name: '플랑크 길이',
         enName: 'Planck Length',
         category: '양자 · 소립자',
@@ -485,6 +491,7 @@
       },
       {
         id: 'superstring',
+        model: '끈의 굵기·색·떨리는 속도는 보이도록 정한 것입니다. 끈이 사는 여분의 차원은 그리지 않았습니다.',
         name: '초끈 (가설)',
         enName: 'Superstring',
         category: '양자 · 소립자',
@@ -500,6 +507,7 @@
       },
       {
         id: 'neutrino',
+        model: '공 모양과 색은 약속일 뿐입니다. 세 종류가 바뀌는 박자는 단순화했습니다.',
         name: '중성미자 (뉴트리노)',
         enName: 'Neutrino',
         category: '양자 · 소립자',
@@ -515,6 +523,7 @@
       },
       {
         id: 'quark',
+        model: '공 크기는 실제 크기가 아니라 콤프턴 파장을 로그로 줄인 것입니다. 색은 색전하를 나타내는 약속이며 실제 빛깔이 아닙니다.',
         name: '쿼크 6종 (위·아래·맵시·기묘·꼭대기·바닥)',
         enName: 'Quark',
         category: '양자 · 소립자',
@@ -530,6 +539,7 @@
       },
       {
         id: 'proton',
+        model: '쿼크 공이 실제보다 훨씬 크게 그려졌습니다(실제 쿼크는 양성자의 1,000분의 1보다 작음). 움직임은 매우 느리게 했고, 바다 쿼크와 글루온 수는 상징적입니다.',
         name: '양성자',
         enName: 'Proton',
         category: '양자 · 소립자',
@@ -544,6 +554,7 @@
       },
       {
         id: 'uranium_nucleus',
+        model: '양성자·중성자의 색과 딱딱한 공 모양은 약속입니다. 떨림은 과장했습니다.',
         name: '우라늄-235 원자핵',
         enName: 'Uranium-235 Nucleus',
         category: '양자 · 소립자',
@@ -560,6 +571,7 @@
       // [2] 원자 · 분자 · 세포 (10^-10 m ~ 10^-4 m)
       {
         id: 'hydrogen',
+        model: '가운데 양성자는 약 1,000배 크게 그렸습니다(실제 비율이면 보이지 않음). 전자 구름은 바깥으로 끝없이 옅어지지만 반지름 2배에서 잘랐습니다.',
         name: '수소 원자',
         enName: 'Hydrogen Atom',
         category: '원자 · 분자 · 세포',
@@ -575,6 +587,7 @@
       },
       {
         id: 'dna',
+        model: '염기는 납작한 판으로, 원자는 생략했습니다. 색(A 초록·T 빨강·G 노랑·C 파랑)은 약속입니다.',
         name: 'DNA 이중나선 (1.5회전 조각)',
         enName: 'DNA Double Helix',
         category: '원자 · 분자 · 세포',
@@ -590,6 +603,7 @@
       },
       {
         id: 'coronavirus',
+        model: '색은 모두 약속입니다(전자 현미경에는 색이 없음). 막단백질은 실제 약 2,000개 중 420개만 그렸고, 안쪽 RNA 모양은 도식입니다.',
         name: '코로나바이러스 (SARS-CoV-2)',
         enName: 'Coronavirus',
         category: '원자 · 분자 · 세포',
@@ -604,6 +618,7 @@
       },
       {
         id: 'ecoli',
+        model: '편모는 실제보다 훨씬 짧고(실제는 몸길이의 몇 배) 훨씬 느리게 돕니다(실제 초당 약 100회). 리보솜은 수만 개 중 420개만 그렸습니다.',
         name: '대장균 (E. coli)',
         enName: 'Escherichia coli',
         category: '원자 · 분자 · 세포',
@@ -618,6 +633,7 @@
       },
       {
         id: 'rbc',
+        model: '거의 실제 모양 그대로입니다(측정된 단면 곡선 사용).',
         name: '인간 적혈구',
         enName: 'Red Blood Cell',
         category: '원자 · 분자 · 세포',
@@ -632,6 +648,7 @@
       },
       {
         id: 'ovum',
+        model: '투명대까지 포함해 120 μm로 맞춰, 세포 자체는 조금 작게 보입니다. 바깥 세포들은 속이 보이도록 한쪽만 남겼고, 방추사는 크게 그렸습니다.',
         name: '인간 난자 세포',
         enName: 'Human Ovum',
         category: '원자 · 분자 · 세포',
@@ -648,6 +665,7 @@
       // [3] 일상 · 생명 · 건축 (10^-3 m ~ 10^4 m)
       {
         id: 'rice',
+        model: '속이 비쳐 보이는 느낌은 흉내 낸 것입니다.',
         name: '쌀알 (백미)',
         enName: 'Grain of Rice',
         category: '일상 · 생명 · 건축',
@@ -662,6 +680,7 @@
       },
       {
         id: 'honeybee',
+        model: '날갯짓은 실제(초당 약 230회)보다 훨씬 느리게, 다리는 조금 짧게 그렸습니다.',
         name: '서양꿀벌',
         enName: 'Honey Bee',
         category: '일상 · 생명 · 건축',
@@ -676,6 +695,7 @@
       },
       {
         id: 'basketball',
+        model: '홈은 그림으로만 표현했고 표면 돌기는 실제보다 큽니다.',
         name: '농구공 (공인구)',
         enName: 'Basketball',
         category: '일상 · 생명 · 건축',
@@ -690,6 +710,7 @@
       },
       {
         id: 'human',
+        model: '성별·얼굴·옷이 없는 마네킹입니다.',
         name: '인간 (성인 평균)',
         enName: 'Human',
         category: '일상 · 생명 · 건축',
@@ -705,6 +726,7 @@
       },
       {
         id: 'bluewhale',
+        model: '헤엄치는 폭과 빠르기는 보기 좋게 정했고, 수염판은 그리지 않았습니다.',
         name: '흰긴수염고래',
         enName: 'Blue Whale',
         category: '일상 · 생명 · 건축',
@@ -719,6 +741,7 @@
       },
       {
         id: 'eiffel',
+        model: '철골은 실제 약 18,000개 중 2,000개쯤만, 실제보다 굵게 그렸습니다.',
         name: '에펠탑',
         enName: 'Eiffel Tower',
         category: '일상 · 생명 · 건축',
@@ -733,6 +756,7 @@
       },
       {
         id: 'everest',
+        model: '주변을 지름 약 6.5 km 원통으로 잘라 낸 모습입니다. 높이는 과장하지 않았지만 지형은 실제 측량 자료가 아니라 능선을 본떠 만든 것입니다.',
         name: '에베레스트산',
         enName: 'Mount Everest',
         category: '일상 · 생명 · 건축',
@@ -749,6 +773,7 @@
       // [4] 행성 · 항성 (10^6 m ~ 10^12 m)
       {
         id: 'moon',
+        model: '뒷면도 보이도록 돌게 했습니다(실제로는 지구에 늘 같은 면). 크레이터의 깊이는 과장했고 작은 것들은 무작위입니다.',
         name: '달 (Moon)',
         enName: 'The Moon',
         category: '행성 · 항성',
@@ -763,6 +788,7 @@
       },
       {
         id: 'earth',
+        model: '구름과 대기 두께는 과장했고(실제 대기는 사과 껍질보다 얇음) 자전은 빠르게 했습니다. 해안선은 대략적입니다.',
         name: '지구 (Earth)',
         enName: 'Earth',
         category: '행성 · 항성',
@@ -777,6 +803,7 @@
       },
       {
         id: 'jupiter',
+        model: '줄무늬는 실제 사진이 아니라 위도별 색을 본떠 만든 것입니다. 실제로는 위도마다 도는 속도가 다릅니다.',
         name: '목성 (Jupiter)',
         enName: 'Jupiter',
         category: '행성 · 항성',
@@ -791,6 +818,7 @@
       },
       {
         id: 'sun',
+        model: '쌀알무늬·흑점·홍염은 크게 과장했습니다. 실제 태양빛은 흰색에 가깝습니다.',
         name: '태양 (Sun)',
         enName: 'The Sun',
         category: '행성 · 항성',
@@ -805,6 +833,7 @@
       },
       {
         id: 'sirius',
+        model: '짝별인 백색왜성 시리우스 B는 그리지 않았습니다. 둘레의 빛은 눈부심 표현입니다.',
         name: '시리우스 A (천랑성)',
         enName: 'Sirius A',
         category: '행성 · 항성',
@@ -819,6 +848,7 @@
       },
       {
         id: 'betelgeuse',
+        model: '울퉁불퉁한 정도와 맥동(실제 주기 약 400일)은 과장하고 빠르게 했습니다.',
         name: '베텔게우스',
         enName: 'Betelgeuse',
         category: '행성 · 항성',
@@ -836,6 +866,7 @@
       // [5] 태양계 · 성운 · 은하 (10^13 m ~ 10^21 m)
       {
         id: 'solar_system',
+        model: '궤도 간격은 실제 비율이지만, 태양은 약 25배, 행성은 수백~수천 배 크게 그렸습니다. 실제 비율이면 행성은 점으로도 보이지 않습니다. 공전은 지구 1년 = 6초입니다.',
         name: '태양계 (해왕성 궤도)',
         enName: 'Solar System (Neptune Orbit)',
         category: '태양계 · 성운 · 은하',
@@ -850,6 +881,7 @@
       },
       {
         id: 'oort_cloud',
+        model: '한 번도 직접 관측된 적 없는 이론상의 구조입니다. 혜성 궤도는 보이도록 넓혀 그렸고(실제는 바늘처럼 가늚) 점의 수는 상징적입니다.',
         name: '오르트 구름',
         enName: 'Oort Cloud',
         category: '태양계 · 성운 · 은하',
@@ -865,6 +897,7 @@
       },
       {
         id: 'orion_nebula',
+        model: '모양은 실제 사진을 본뜬 인상이며 지도는 아닙니다. 가운데 네 별의 간격은 약 2.5배 넓혔습니다.',
         name: '오리온 성운 (M42)',
         enName: 'Orion Nebula',
         category: '태양계 · 성운 · 은하',
@@ -879,6 +912,7 @@
       },
       {
         id: 'milkyway',
+        model: '우리는 은하 안에 있어 밖에서 본 적이 없으므로 나선팔 위치는 추정 모형입니다. 점 하나가 별 수백만 개를 대신합니다.',
         name: '우리은하 (은하수)',
         enName: 'Milky Way Galaxy',
         category: '태양계 · 성운 · 은하',
@@ -893,6 +927,7 @@
       },
       {
         id: 'andromeda',
+        model: '실제 기울기(77°)보다 덜 기울여 구조가 보이게 했습니다.',
         name: '안드로메다 은하 (M31)',
         enName: 'Andromeda Galaxy',
         category: '태양계 · 성운 · 은하',
@@ -909,6 +944,7 @@
       // [6] 우주 거대구조 (10^22 m ~ 10^27 m)
       {
         id: 'local_group',
+        model: '은하 크기와 거리는 실제 비율이라 대부분이 빈 공간입니다. 작은 왜소은하는 보이도록 점을 키웠고, 둘레의 옅은 빛은 암흑 물질 헤일로를 암시한 것입니다.',
         name: '국부 은하군',
         enName: 'Local Group',
         category: '우주 거대구조',
@@ -923,6 +959,7 @@
       },
       {
         id: 'virgo_supercluster',
+        model: '은하 무리의 위치는 대략적이며(±20%) 점의 수는 상징적입니다.',
         name: '처녀자리 초은하단',
         enName: 'Virgo Supercluster',
         category: '우주 거대구조',
@@ -937,6 +974,7 @@
       },
       {
         id: 'laniakea',
+        model: '흐름선은 도식입니다. 우주 팽창을 뺀 나머지 움직임만 그린 것이어서, 은하들이 실제로 한곳에 모여들고 있는 것은 아닙니다.',
         name: '라니아케아 초은하단',
         enName: 'Laniakea Supercluster',
         category: '우주 거대구조',
@@ -951,6 +989,7 @@
       },
       {
         id: 'cosmic_web',
+        model: '빈 공간(보이드)은 실제보다 훨씬 크게 그렸습니다. 실제 비율이면 지름에 40개 이상 들어가 거의 고르게 보입니다.',
         name: '우주 거대 필라멘트 (우주 거미줄)',
         enName: 'Cosmic Web & Filaments',
         category: '우주 거대구조',
@@ -965,6 +1004,7 @@
       },
       {
         id: 'observable_universe',
+        model: '바깥에서 들여다보는 시점과 잘라 낸 단면은 설명을 위한 장치입니다(실제로는 바깥에서 볼 수 없음). 겉면 무늬는 실제 하늘 지도가 아닙니다.',
         name: '관측 가능한 우주',
         enName: 'Observable Universe',
         category: '우주 거대구조',
@@ -2201,7 +2241,7 @@
         this.targetExponent = 7.105;
         this.BASE_VISUAL_SIZE = 3.4; // 지금 척도와 크기가 같은 대상의 화면 반지름
         this.ANCHOR_X = 7.2;         // 크기순 줄의 왼쪽 끝 (가장 작은 것이 모이는 곳)
-        this.VIEW_X = 1.2;           // 카메라가 바라보는 곳 (설명 카드에 가리지 않게 조금 오른쪽)
+        this.VIEW_X = 0.9;           // 카메라가 바라보는 곳 (설명 카드에 가리지 않게 조금 오른쪽)
 
         // 모드 상태: 'explore' | 'compare'
         this.mode = 'explore';
@@ -2445,7 +2485,7 @@
             if (this.mode !== 'explore') this.switchMode('explore');
             this.isAutoTour = false;
             this.updateAutoTourButton();
-            this.setTargetExponent(parseFloat(btn.dataset.exp));
+            this.selectedObject = null; this.glideTo(parseFloat(btn.dataset.exp));
           });
         });
 
@@ -2509,7 +2549,7 @@
         document.getElementById('btnFocusObject').addEventListener('click', () => {
           if (this.selectedObject) {
             if (this.mode !== 'explore') this.switchMode('explore');
-            this.setTargetExponent(this.selectedObject.log10Size);
+            this.glideTo(this.selectedObject.log10Size);
           }
         });
         document.getElementById('btnSendToCompare').addEventListener('click', () => {
@@ -2550,12 +2590,30 @@
         this.selectObject(this.objectMap.get('earth'), false);
       }
 
+      // 한 대상에서 다음 대상으로 천천히 옮겨 간다. 끝으로 갈수록 느려져서 새 대상이 여유 있게 들어온다
+      glideTo(val, dur) {
+        const to = Math.max(-35.3, Math.min(27.3, val));
+        this.setTargetExponent(to);
+        const d = Math.abs(to - this.currentExponent);
+        this.tween = { from: this.currentExponent, to, u: 0, dur: dur || Math.min(5.5, 2.6 + d * 0.35) };
+      }
+
       setTargetExponent(val) {
+        this.tween = null;   // 휠·슬라이더로 직접 움직이면 글라이드는 멈춘다
         this.targetExponent = Math.max(-35.3, Math.min(27.3, val));
         document.getElementById('scaleSlider').value = this.targetExponent.toFixed(2);
       }
 
+      // 자동 투어가 멈춰 있는 동안 다음 이동까지 남은 시간을 버튼 테두리 막대로 보여 준다
+      setTourProgress() {
+        const bar = document.getElementById('tourProgress');
+        if (!bar) return;
+        const on = this.isAutoTour && !this.tween && this.tourHold !== undefined;
+        bar.style.width = on ? `${Math.max(0, Math.min(1, 1 - this.tourHold / 5.0)) * 100}%` : '0%';
+      }
+
       updateAutoTourButton() {
+        if (!this.isAutoTour) this.tourHold = undefined;
         const icon = document.getElementById('autoTourIcon');
         const text = document.getElementById('autoTourText');
         if (this.isAutoTour) {
@@ -2563,14 +2621,14 @@
           text.textContent = '투어 중지';
         } else {
           icon.textContent = '▶';
-          text.textContent = '자동 투어';
+          text.textContent = '단계별 자동 투어';
         }
       }
 
       selectObject(obj, moveCamera = true) {
         this.selectedObject = obj;
         if (moveCamera) {
-          this.setTargetExponent(obj.log10Size);
+          this.glideTo(obj.log10Size);
         }
 
         const card = document.getElementById('detailCard');
@@ -2604,6 +2662,9 @@
         const note = document.getElementById('detailNote');
         note.textContent = obj.note ? '⚠ 알아두기: ' + obj.note : '';
         note.classList.toggle('hidden', !obj.note);
+        const mdl = document.getElementById('detailModel');
+        mdl.textContent = obj.model ? '🎨 모형에서 실제와 다른 점: ' + obj.model : '';
+        mdl.classList.toggle('hidden', !obj.model);
 
         const sorted = this.sortedObjects, i = sorted.indexOf(obj), prev = sorted[i - 1], next = sorted[i + 1];
         const fill = (o, nameId, ratioId, btnId, txt) => {
@@ -2617,7 +2678,7 @@
       }
 
       // 크기 순서로 한 칸 이동 (dir: -1 작은 쪽, +1 큰 쪽)
-      stepObject(dir) {
+      stepObject(dir, keepTour) {
         const sorted = this.sortedObjects;
         let i = this.selectedObject ? sorted.indexOf(this.selectedObject) : -1;
         if (i < 0) { // 선택한 것이 없으면 지금 척도에서 가장 가까운 대상부터
@@ -2625,8 +2686,9 @@
         }
         const o = sorted[Math.max(0, Math.min(sorted.length - 1, i + dir))];
         if (this.mode !== 'explore') this.switchMode('explore');
-        this.isAutoTour = false; this.updateAutoTourButton();
+        if (!keepTour) { this.isAutoTour = false; this.updateAutoTourButton(); }
         this.selectObject(o, true);
+        if (keepTour) this.hideDetailCard();   // 자동 투어 중에는 설명 카드가 새로 들어오는 대상을 가리지 않게 한다
       }
 
       hideDetailCard() {
@@ -2762,15 +2824,30 @@
 
       // 매 프레임 62자릿수 로그 스케일 엔진 업데이트
       updateLogScaleSpace(dt) {
-        if (this.isAutoTour) {
-          this.targetExponent += this.autoTourDirection * dt * 1.15;
-          if (this.targetExponent >= 27.1) this.autoTourDirection = -1;
-          if (this.targetExponent <= -35.0) this.autoTourDirection = 1;
-          document.getElementById('scaleSlider').value = this.targetExponent.toFixed(2);
+        // 자동 투어: 한 단계 옮긴 뒤 멈춰서 두 대상을 비교할 시간을 주고, 다음 단계로 간다
+        if (this.isAutoTour && !this.tween) {
+          this.tourHold = (this.tourHold === undefined ? 1.0 : this.tourHold) - dt;
+          if (this.tourHold <= 0) {
+            const sorted = this.sortedObjects, i = this.selectedObject ? sorted.indexOf(this.selectedObject) : -1;
+            if (i >= sorted.length - 1) this.autoTourDirection = -1;
+            if (i === 0) this.autoTourDirection = 1;
+            this.stepObject(this.autoTourDirection, true);
+            this.tourHold = 5.0;   // 도착한 뒤 멈춰 있는 시간(초)
+          }
         }
+        this.setTourProgress();
 
-        // 부드러운 감쇠 보간
-        this.currentExponent += (this.targetExponent - this.currentExponent) * Math.min(1, dt * 8.5);
+        if (this.tween) {
+          const tw = this.tween;
+          tw.u = Math.min(1, tw.u + dt / tw.dur);
+          const e = 1 - Math.pow(1 - tw.u, 3);            // 처음엔 빠르게, 끝에서 천천히
+          this.currentExponent = tw.from + (tw.to - tw.from) * e;
+          document.getElementById('scaleSlider').value = this.currentExponent.toFixed(2);
+          if (tw.u >= 1) this.tween = null;
+        } else {
+          // 휠·슬라이더: 부드러운 감쇠 보간
+          this.currentExponent += (this.targetExponent - this.currentExponent) * Math.min(1, dt * 8.5);
+        }
 
         // 상단 HUD 척도 텍스트 갱신
         const sign = this.currentExponent >= 0 ? '+' : '';
@@ -2800,7 +2877,7 @@
         }
         {
           const n = Math.floor(this.currentExponent), len = 2 * this.BASE_VISUAL_SIZE * ringScale;
-          const pr = BABYLON.Vector3.Project(new BABYLON.Vector3(-this.ANCHOR_X + len / 2, -(this.BASE_VISUAL_SIZE + 0.6) - 0.3, 0), BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
+          const pr = BABYLON.Vector3.Project(new BABYLON.Vector3(this.refRingGroup.position.x + len / 2, -(this.BASE_VISUAL_SIZE + 0.6) - 0.3, 0), BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
           this.rulerPin.style.left = `${pr.x * dprFactorX}px`; this.rulerPin.style.top = `${pr.y * dprFactorY + 34}px`;
           this.rulerPin.firstChild.textContent = `10${sup(n)} m = ${humanLength(Math.pow(10, n))}`;
           this.rulerPin.classList.toggle('hidden', !(pr.z > 0 && pr.z < 1));
@@ -2811,11 +2888,13 @@
         // 척도를 키우면 지금 보던 것은 왼쪽으로 작아지며 물러나고, 다음으로 큰 것이 오른쪽에서 들어와 나란히 선다.
         const R0 = this.BASE_VISUAL_SIZE, sorted = this.sortedObjects;
         let cursor = -this.ANCHOR_X;      // 지금까지 놓은 것들의 오른쪽 끝
-        let pairK = 0;
+        let pairK = 0, focusI = 0, focusCx = null;
+        const camX = this.camera.target.x;
         for (let i = 0; i < sorted.length; i++) {
           const obj = sorted[i], node = this.meshNodes.get(obj.id), pin = this.labelElements.get(obj.id);
           const relExp = obj.log10Size - this.currentExponent;
           if (relExp <= 0.6) pairK = i;   // 화면에 충분히 들어온 것 중 가장 큰 것
+          if (relExp <= 0.35) { focusCx = null; focusI = i; }
           if (relExp > 1.05) {            // 아직 화면 밖 멀리 있는 큰 것들
             if (node.isEnabled()) node.setEnabled(false);
             pin.classList.add('hidden');
@@ -2836,6 +2915,7 @@
           if (!node.isEnabled()) node.setEnabled(true);
           node.scaling.set(r, r, r);
           node.position.set(cx, 0, 0);
+          if (i === focusI) focusCx = cx;
 
           // 이름표: 물체 위쪽. 화면보다 큰 것은 보이는 왼쪽 가장자리 근처에 붙인다
           const big = r > 6.5;
@@ -2849,6 +2929,22 @@
           } else {
             pin.classList.add('hidden');
           }
+        }
+
+        // 카메라는 지금 보는 대상(화면에 들어온 것 중 가장 큰 것)을 가운데에 두도록 천천히 옆으로 따라간다.
+        // 그래서 다음 대상이 들어오면 앞의 것은 왼쪽으로 평행이동해 물러난다.
+        if (focusCx !== null) {
+          const want = focusCx + this.VIEW_X;
+          this.camera.target.x += (want - this.camera.target.x) * Math.min(1, dt * (this.tween ? 2.2 : 3.5));
+        }
+        this.refRingGroup.position.x = this.camera.target.x - 9.0;
+
+        // 지금 보는 대상의 모형에서 실제와 다른 점
+        if (focusI !== this._focusI) {
+          this._focusI = focusI;
+          const fo = sorted[focusI], el = document.getElementById('modelCaveat');
+          el.textContent = fo.model ? `※ ${fo.name} 모형에서 실제와 다른 점: ${fo.model}` : '';
+          el.parentElement.classList.toggle('hidden', !fo.model);
         }
 
         // 지금 나란히 선 두 대상과 그 배율
@@ -2947,7 +3043,16 @@
         const mat = new BABYLON.StandardMaterial('lblMat', this.scene);
         mat.diffuseTexture = tex; mat.emissiveColor = BABYLON.Color3.White(); mat.disableLighting = true;
         mat.useAlphaFromDiffuseTexture = true; mat.backFaceCulling = false;
-        plane.material = mat; plane.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+        plane.material = mat;
+        // billboardMode 는 크기가 바뀐 부모 아래에서 위치가 어긋난다. 대신 매 프레임 카메라와 같은 방향으로 돌려 준다
+        plane.rotationQuaternion = new BABYLON.Quaternion();
+        const inv = new BABYLON.Quaternion();
+        this.addTicker(root, () => {
+          const cam = this.scene.activeCamera;
+          if (!cam || plane.isDisposed()) return;
+          root.absoluteRotationQuaternion.conjugateToRef(inv);
+          inv.multiplyToRef(cam.absoluteRotation, plane.rotationQuaternion);
+        });
         plane.position.set(x, y, z); plane.parent = root; plane.isPickable = false; plane.renderingGroupId = 1;
         if (this.glow) this.glow.addExcludedMesh(plane);
         plane.onDisposeObservable.add(() => { tex.dispose(); mat.dispose(); });
@@ -3187,7 +3292,7 @@
           quarks.forEach((q, i) => {
             const a = t * 0.9 + i * Math.PI * 2 / 3;
             q.pos.set(Math.cos(a) * 0.5 + 0.08 * Math.sin(t * 3.1 + i), Math.sin(a * 1.0) * 0.36 * Math.cos(i + t * 0.4) + 0.1 * Math.sin(t * 2.3 + i * 2), Math.sin(a) * 0.5 + 0.08 * Math.cos(t * 2.7 + i));
-            q.sp.position.copyFrom(q.pos); q.lbl.position.set(q.pos.x, q.pos.y + 0.3, q.pos.z);
+            q.sp.position.copyFrom(q.pos); q.lbl.position.set(q.pos.x, q.pos.y + 0.27, q.pos.z);
             const u = (t * 0.7) % 3, k = Math.floor(u), f = u - k, e = f * f * (3 - 2 * f);
             BABYLON.Color3.LerpToRef(RGB[(i + k) % 3], RGB[(i + k + 1) % 3], e, tmp);
             q.mat.diffuseColor.copyFrom(tmp); q.mat.emissiveColor.copyFrom(tmp).scaleInPlace(0.45);

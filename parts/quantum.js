@@ -32,7 +32,16 @@
         const mat = new BABYLON.StandardMaterial('lblMat', this.scene);
         mat.diffuseTexture = tex; mat.emissiveColor = BABYLON.Color3.White(); mat.disableLighting = true;
         mat.useAlphaFromDiffuseTexture = true; mat.backFaceCulling = false;
-        plane.material = mat; plane.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+        plane.material = mat;
+        // billboardMode 는 크기가 바뀐 부모 아래에서 위치가 어긋난다. 대신 매 프레임 카메라와 같은 방향으로 돌려 준다
+        plane.rotationQuaternion = new BABYLON.Quaternion();
+        const inv = new BABYLON.Quaternion();
+        this.addTicker(root, () => {
+          const cam = this.scene.activeCamera;
+          if (!cam || plane.isDisposed()) return;
+          root.absoluteRotationQuaternion.conjugateToRef(inv);
+          inv.multiplyToRef(cam.absoluteRotation, plane.rotationQuaternion);
+        });
         plane.position.set(x, y, z); plane.parent = root; plane.isPickable = false; plane.renderingGroupId = 1;
         if (this.glow) this.glow.addExcludedMesh(plane);
         plane.onDisposeObservable.add(() => { tex.dispose(); mat.dispose(); });
@@ -272,7 +281,7 @@
           quarks.forEach((q, i) => {
             const a = t * 0.9 + i * Math.PI * 2 / 3;
             q.pos.set(Math.cos(a) * 0.5 + 0.08 * Math.sin(t * 3.1 + i), Math.sin(a * 1.0) * 0.36 * Math.cos(i + t * 0.4) + 0.1 * Math.sin(t * 2.3 + i * 2), Math.sin(a) * 0.5 + 0.08 * Math.cos(t * 2.7 + i));
-            q.sp.position.copyFrom(q.pos); q.lbl.position.set(q.pos.x, q.pos.y + 0.3, q.pos.z);
+            q.sp.position.copyFrom(q.pos); q.lbl.position.set(q.pos.x, q.pos.y + 0.27, q.pos.z);
             const u = (t * 0.7) % 3, k = Math.floor(u), f = u - k, e = f * f * (3 - 2 * f);
             BABYLON.Color3.LerpToRef(RGB[(i + k) % 3], RGB[(i + k + 1) % 3], e, tmp);
             q.mat.diffuseColor.copyFrom(tmp); q.mat.emissiveColor.copyFrom(tmp).scaleInPlace(0.45);

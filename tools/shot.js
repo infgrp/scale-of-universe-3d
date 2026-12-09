@@ -10,7 +10,7 @@ const { chromium } = require(path.join(process.env.TEMP, 'claude/s/794257186351/
   await p.goto('file:///' + path.resolve(html).split(path.sep).join('/'), { timeout: 180000 }); await p.waitForTimeout(6000);
   if (!(await p.evaluate(() => !!window.scaleApp))) { console.log('ERR app did not start:', await p.evaluate(() => document.getElementById('loadingStatus')?.textContent)); await b.close(); return; }
   for (const id of ids.split(',')) {
-    await p.evaluate(([id, ang]) => { const a = window.scaleApp; const o = a.objectMap.get(id); a.selectObject(o, true); a.currentExponent = a.targetExponent; a.hideDetailCard();
+    await p.evaluate(([id, ang]) => { const a = window.scaleApp; const o = a.objectMap.get(id); a.selectObject(o, true); a.tween = null; a.currentExponent = a.targetExponent; a.hideDetailCard();
       if (ang) { const [al, be] = ang.split(',').map(Number); a.camera.alpha = al; a.camera.beta = be; } }, [id, ang || '']);
     await p.waitForTimeout(1800);
     await p.screenshot({ path: path.join(out, id + '.png') });
