@@ -357,7 +357,7 @@
   <!-- 하단 컨트롤 독 (스케일 슬라이더, 카테고리 점프, 자동 투어) -->
   <footer id="bottomDock" class="fixed bottom-3 left-3 right-3 z-30 flex flex-col gap-2 pointer-events-none">
     <!-- 지금 나란히 선 두 대상의 배율 -->
-    <div class="flex justify-center pointer-events-none"><div id="pairBanner" class="glass-panel rounded-full px-4 py-1.5 text-xs text-center"></div></div>
+    <div class="flex justify-center pointer-events-none"><div id="pairBanner" class="glass-panel rounded-full px-5 py-2 text-[15px] text-center"></div></div>
     <div class="flex justify-center pointer-events-none hidden"><div id="modelCaveat" class="rounded-xl bg-slate-950/75 border border-amber-400/30 px-3 py-1 text-[11px] leading-snug text-amber-100 text-center max-w-3xl"></div></div>
     <!-- 빠른 영역 점프 칩 -->
     <div class="flex items-center justify-center gap-1.5 flex-wrap pointer-events-auto">
@@ -2241,7 +2241,7 @@
         this.targetExponent = 7.105;
         this.BASE_VISUAL_SIZE = 3.4; // 지금 척도와 크기가 같은 대상의 화면 반지름
         this.ANCHOR_X = 7.2;         // 크기순 줄의 왼쪽 끝 (가장 작은 것이 모이는 곳)
-        this.VIEW_X = 0.9;           // 카메라가 바라보는 곳 (설명 카드에 가리지 않게 조금 오른쪽)
+        this.VIEW_X = 0.3;           // 카메라가 바라보는 곳 (설명 카드에 가리지 않게 조금 오른쪽)
 
         // 모드 상태: 'explore' | 'compare'
         this.mode = 'explore';
@@ -2421,10 +2421,11 @@
           const pin = document.createElement('div');
           pin.className = 'label-pin hidden';
           pin.innerHTML = `
-            <div class="px-2.5 py-1 rounded-xl bg-slate-950/85 border border-slate-700/80 backdrop-blur-md shadow-lg flex items-center gap-1.5 whitespace-nowrap">
-              <span class="w-2 h-2 rounded-full shrink-0" style="background:${obj.accent}; box-shadow: 0 0 8px ${obj.accent};"></span>
-              <span class="text-[11px] font-bold text-white">${obj.name}</span>
-              <span class="text-[10px] font-mono-tech text-slate-400">10<sup>${obj.log10Size.toFixed(1)}</sup>m</span>
+            <div class="px-3.5 py-1.5 rounded-2xl bg-slate-950/90 border-2 shadow-xl flex items-center gap-2 whitespace-nowrap" style="border-color:${obj.accent}">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${obj.accent}; box-shadow: 0 0 8px ${obj.accent};"></span>
+              <span class="text-[17px] font-black text-white">${obj.name}</span>
+              <span class="text-[13px] font-bold text-amber-200">${obj.readableStr}</span>
+              <span class="tiny-note hidden text-[12px] font-bold text-rose-300">· 너무 작아 안 보임 ▸</span>
             </div>
           `;
           pin.addEventListener('click', (e) => {
@@ -2595,11 +2596,12 @@
         const to = Math.max(-35.3, Math.min(27.3, val));
         this.setTargetExponent(to);
         const d = Math.abs(to - this.currentExponent);
-        this.tween = { from: this.currentExponent, to, u: 0, dur: dur || Math.min(5.5, 2.6 + d * 0.35) };
+        this.tween = { from: this.currentExponent, to, u: 0, dur: dur || Math.min(8, 4.0 + d * 0.5) };
       }
 
       setTargetExponent(val) {
         this.tween = null;   // 휠·슬라이더로 직접 움직이면 글라이드는 멈춘다
+        this._cardAfterGlide = false;
         this.targetExponent = Math.max(-35.3, Math.min(27.3, val));
         document.getElementById('scaleSlider').value = this.targetExponent.toFixed(2);
       }
@@ -2609,7 +2611,7 @@
         const bar = document.getElementById('tourProgress');
         if (!bar) return;
         const on = this.isAutoTour && !this.tween && this.tourHold !== undefined;
-        bar.style.width = on ? `${Math.max(0, Math.min(1, 1 - this.tourHold / 5.0)) * 100}%` : '0%';
+        bar.style.width = on ? `${Math.max(0, Math.min(1, 1 - this.tourHold / 6.0)) * 100}%` : '0%';
       }
 
       updateAutoTourButton() {
@@ -2681,14 +2683,17 @@
       stepObject(dir, keepTour) {
         const sorted = this.sortedObjects;
         let i = this.selectedObject ? sorted.indexOf(this.selectedObject) : -1;
+        if (i >= 0 && !this.tween && Math.abs(this.selectedObject.log10Size - this.targetExponent) > 0.05) i = -1;
         if (i < 0) { // 선택한 것이 없으면 지금 척도에서 가장 가까운 대상부터
-          i = sorted.reduce((best, o, k) => Math.abs(o.log10Size - this.currentExponent) < Math.abs(sorted[best].log10Size - this.currentExponent) ? k : best, 0) - dir;
+          i = sorted.reduce((best, o, k) => Math.abs(o.log10Size - this.currentExponent) < Math.abs(sorted[best].log10Size - this.currentExponent) ? k : best, 0);
+          if (Math.abs(sorted[i].log10Size - this.currentExponent) > 0.05) i -= dir;   // 아직 그 대상에 서 있지 않으면 먼저 그 대상으로
         }
         const o = sorted[Math.max(0, Math.min(sorted.length - 1, i + dir))];
         if (this.mode !== 'explore') this.switchMode('explore');
         if (!keepTour) { this.isAutoTour = false; this.updateAutoTourButton(); }
         this.selectObject(o, true);
-        if (keepTour) this.hideDetailCard();   // 자동 투어 중에는 설명 카드가 새로 들어오는 대상을 가리지 않게 한다
+        this.hideDetailCard();                 // 움직이는 동안 설명 카드가 새로 들어오는 대상을 가리지 않게 한다
+        this._cardAfterGlide = !keepTour;      // 직접 옮긴 경우에는 도착한 뒤 카드를 다시 보여 준다 (자동 투어는 계속 숨김)
       }
 
       hideDetailCard() {
@@ -2828,11 +2833,12 @@
         if (this.isAutoTour && !this.tween) {
           this.tourHold = (this.tourHold === undefined ? 1.0 : this.tourHold) - dt;
           if (this.tourHold <= 0) {
-            const sorted = this.sortedObjects, i = this.selectedObject ? sorted.indexOf(this.selectedObject) : -1;
+            const sorted = this.sortedObjects, onSel = this.selectedObject && Math.abs(this.selectedObject.log10Size - this.targetExponent) <= 0.05;
+            const i = onSel ? sorted.indexOf(this.selectedObject) : -1;
             if (i >= sorted.length - 1) this.autoTourDirection = -1;
             if (i === 0) this.autoTourDirection = 1;
             this.stepObject(this.autoTourDirection, true);
-            this.tourHold = 5.0;   // 도착한 뒤 멈춰 있는 시간(초)
+            this.tourHold = 6.0;   // 도착한 뒤 멈춰 있는 시간(초)
           }
         }
         this.setTourProgress();
@@ -2840,10 +2846,13 @@
         if (this.tween) {
           const tw = this.tween;
           tw.u = Math.min(1, tw.u + dt / tw.dur);
-          const e = 1 - Math.pow(1 - tw.u, 3);            // 처음엔 빠르게, 끝에서 천천히
+          const st = Math.min(1, tw.u / 0.12), e = (1 - Math.pow(1 - tw.u, 3)) * st * st * (3 - 2 * st);            // 처음엔 빠르게, 끝에서 천천히
           this.currentExponent = tw.from + (tw.to - tw.from) * e;
           document.getElementById('scaleSlider').value = this.currentExponent.toFixed(2);
-          if (tw.u >= 1) this.tween = null;
+          if (tw.u >= 1) {
+            this.tween = null;
+            if (this._cardAfterGlide) { this._cardAfterGlide = false; document.getElementById('detailCard').classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none'); }
+          }
         } else {
           // 휠·슬라이더: 부드러운 감쇠 보간
           this.currentExponent += (this.targetExponent - this.currentExponent) * Math.min(1, dt * 8.5);
@@ -2883,60 +2892,67 @@
           this.rulerPin.classList.toggle('hidden', !(pr.z > 0 && pr.z < 1));
         }
 
-        // ── 크기순 한 줄 배치 ──
-        // 가장 작은 것부터 왼쪽→오른쪽으로 서로 닿을 듯이 늘어놓는다. 모든 길이가 같은 비율로 줄어들므로
-        // 척도를 키우면 지금 보던 것은 왼쪽으로 작아지며 물러나고, 다음으로 큰 것이 오른쪽에서 들어와 나란히 선다.
-        const R0 = this.BASE_VISUAL_SIZE, sorted = this.sortedObjects;
-        let cursor = -this.ANCHOR_X;      // 지금까지 놓은 것들의 오른쪽 끝
-        let pairK = 0, focusI = 0, focusCx = null;
-        const camX = this.camera.target.x;
-        for (let i = 0; i < sorted.length; i++) {
-          const obj = sorted[i], node = this.meshNodes.get(obj.id), pin = this.labelElements.get(obj.id);
-          const relExp = obj.log10Size - this.currentExponent;
-          if (relExp <= 0.6) pairK = i;   // 화면에 충분히 들어온 것 중 가장 큰 것
-          if (relExp <= 0.35) { focusCx = null; focusI = i; }
-          if (relExp > 1.05) {            // 아직 화면 밖 멀리 있는 큰 것들
-            if (node.isEnabled()) node.setEnabled(false);
-            pin.classList.add('hidden');
-            continue;
-          }
-          const r = Math.pow(10, relExp) * R0;
-          const gap = 0.16 * r;           // 앞의 것과 띄우는 간격 (자기 크기에 비례)
-          let cx = cursor + gap + r;
-          cursor = cx + r;
-          if (relExp < -2.6) {            // 너무 작아 점보다 작은 것
-            if (node.isEnabled()) node.setEnabled(false);
-            pin.classList.add('hidden');
-            continue;
-          }
-          // 막 들어오는 큰 것은 오른쪽 바깥에서 미끄러져 들어온다
-          const k = Math.max(0, Math.min(1, (relExp - 0.75) / 0.3));
-          cx += k * k * (3 - 2 * k) * 34;
-          if (!node.isEnabled()) node.setEnabled(true);
-          node.scaling.set(r, r, r);
-          node.position.set(cx, 0, 0);
-          if (i === focusI) focusCx = cx;
+        // ── 둘씩 비교하는 배치 ──
+        // 쉬는 장면: 작은 a 와 그다음 큰 b 만 화면에 있다 (같은 비율, 둘을 합쳐 화면 가운데).
+        // 다음으로 넘어갈 때: a 는 왼쪽 뒤로 멀어지며 사라지고, b 는 줄어들며 왼쪽 자리로 가고,
+        // 더 큰 c 가 오른쪽에서 들어와 b 와 나란히 선다. 그러면 (b, c) 가 새 짝이 된다.
+        const R0 = this.BASE_VISUAL_SIZE, sorted = this.sortedObjects, N = sorted.length, E = this.currentExponent, G = 0.5;
+        const c01 = (x) => Math.max(0, Math.min(1, x)), ss = (x) => x * x * (3 - 2 * x);
+        let kb = 0;
+        for (let i = 0; i < N; i++) if (sorted[i].log10Size <= E) kb = i;
+        const hasC = kb < N - 1;
+        const sb = sorted[kb].log10Size, D = hasC ? sorted[kb + 1].log10Size - sb : 1;
+        const u = hasC ? c01((E - sb) / D) : 0;
+        const u0 = D > 1 ? 1 - 1 / D : 0;             // 크기 차이가 10배를 넘으면 c 는 마지막 10배 구간에서 들어온다
+        const v = c01((u - u0) / (1 - u0));           // c 가 들어오는 진행도 0→1
+        const rad = (i) => R0 * Math.pow(10, sorted[i].log10Size - E);
+        const rb = rad(kb), ra = kb > 0 ? rad(kb - 1) : 0, rc = hasC ? rad(kb + 1) : 0;
+        const m = ss(v);
+        const xb = (kb > 0 ? ra + G / 2 : 0) * (1 - m) + (-(R0 + G / 2)) * m;
+        const ta = hasC ? ss(c01(v / 0.5)) : 0;       // a 가 떠나는 진행도
+        const slide = 34 * (1 - ss(c01(v / 0.75)));   // c 가 오른쪽 밖에서 미끄러져 들어오는 거리
+        const place = new Map();
+        if (kb > 0 && ta < 1) place.set(kb - 1, { x: xb - rb - G - ra - 26 * ta, z: 34 * ta, r: ra, fade: 1 - ta, left: true });
+        place.set(kb, { x: xb, z: 0, r: rb, fade: 1, left: v > 0.3 });
+        if (hasC && v > 0) place.set(kb + 1, { x: xb + rb + G + rc + slide, z: 0, r: rc, fade: 1, left: false });
+        const pairK = (hasC && v > 0.3) ? kb + 1 : kb, focusI = pairK;
+        const camX = this.camera.target.x, halfW = 8.2;
 
-          // 이름표: 물체 위쪽. 화면보다 큰 것은 보이는 왼쪽 가장자리 근처에 붙인다
-          const big = r > 6.5;
-          const labelWorldPos = new BABYLON.Vector3(big ? cx - r + 3.2 : cx, big ? 6.2 : r * 1.06 + 0.35, 0);
-          const projected = BABYLON.Vector3.Project(labelWorldPos, BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
-          if (projected.z > 0 && projected.z < 1 && relExp > -1.35 && k < 0.6) {
+        for (let i = 0; i < N; i++) {
+          const obj = sorted[i], node = this.meshNodes.get(obj.id), pin = this.labelElements.get(obj.id);
+          const pl = place.get(i);
+          if (!pl) {
+            if (node.isEnabled()) node.setEnabled(false);
+            pin.classList.add('hidden');
+            continue;
+          }
+          // 너무 작아 점으로도 안 보이는 것은 모형은 끄되 이름표는 남겨서 어디에 있는지 알려 준다
+          const tiny = pl.r < R0 * 0.004;
+          if (node.isEnabled() === tiny) node.setEnabled(!tiny);
+          if (pin._tiny !== tiny) { pin._tiny = tiny; pin.querySelector('.tiny-note').classList.toggle('hidden', !tiny); }
+          node.scaling.set(pl.r, pl.r, pl.r);
+          node.position.set(pl.x, 0, pl.z);
+
+          // 이름표: 비교하는 대상마다 크게. 작은 왼쪽 것은 이름표를 왼쪽으로 빼서 옆의 큰 것과 겹치지 않게 한다
+          const leftLimb = pl.x - pl.r;
+          const onScreen = leftLimb < camX + halfW - 1.5 && pl.x + pl.r > camX - halfW;
+          const small = pl.left && pl.r < 1.3;
+          const lx = small ? pl.x + pl.r : Math.max(leftLimb + Math.min(pl.r, 2.2), Math.min(pl.x, camX + halfW - 2.5));
+          const ly = Math.min(pl.r * 1.04 + 0.4, 3.7);
+          const projected = BABYLON.Vector3.Project(new BABYLON.Vector3(lx, ly, pl.z), BABYLON.Matrix.Identity(), this.scene.getTransformMatrix(), viewport);
+          if (onScreen && projected.z > 0 && projected.z < 1 && pl.fade > 0.25) {
             pin.classList.remove('hidden');
             pin.style.left = `${projected.x * dprFactorX}px`;
             pin.style.top = `${projected.y * dprFactorY}px`;
-            pin.style.opacity = Math.max(0.35, 1.0 - Math.min(1, Math.abs(relExp) / 1.5)).toFixed(2);
+            pin.style.transform = small ? 'translate(-100%, -100%)' : '';
+            pin.style.opacity = pl.fade.toFixed(2);
           } else {
             pin.classList.add('hidden');
           }
         }
 
-        // 카메라는 지금 보는 대상(화면에 들어온 것 중 가장 큰 것)을 가운데에 두도록 천천히 옆으로 따라간다.
-        // 그래서 다음 대상이 들어오면 앞의 것은 왼쪽으로 평행이동해 물러난다.
-        if (focusCx !== null) {
-          const want = focusCx + this.VIEW_X;
-          this.camera.target.x += (want - this.camera.target.x) * Math.min(1, dt * (this.tween ? 2.2 : 3.5));
-        }
+        // 카메라 옆 위치는 고정 (짝 전체가 화면 가운데에 오도록 배치했으므로)
+        this.camera.target.x += (this.VIEW_X - this.camera.target.x) * Math.min(1, dt * 4);
         this.refRingGroup.position.x = this.camera.target.x - 9.0;
 
         // 지금 보는 대상의 모형에서 실제와 다른 점

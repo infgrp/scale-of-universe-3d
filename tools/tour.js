@@ -8,7 +8,8 @@ const { chromium } = require(path.join(process.env.TEMP, 'claude/s/794257186351/
   const p = await b.newPage({ viewport: { width: 1400, height: 900 } });
   p.on('pageerror', e => console.log('ERR', e.message));
   await p.goto('file:///' + path.resolve(html).split(path.sep).join('/'), { timeout: 180000 }); await p.waitForTimeout(6000);
-  await p.evaluate((id) => { const a = window.scaleApp; a.selectObject(a.objectMap.get(id), true); a.tween = null; a.currentExponent = a.targetExponent; a.hideDetailCard(); }, id);
+  if (id === 'LEFT') await p.evaluate(() => { const el = document.getElementById('scaleSlider'); el.value = el.min; el.dispatchEvent(new Event('input', { bubbles: true })); });   // 슬라이더를 맨 왼쪽으로
+  else await p.evaluate((id) => { const a = window.scaleApp; a.selectObject(a.objectMap.get(id), true); a.tween = null; a.currentExponent = a.targetExponent; a.hideDetailCard(); }, id);
   await p.waitForTimeout(2500);
   await p.click('#btnAutoTour');
   for (let i = 0; i < (+n || 8); i++) {
