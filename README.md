@@ -14,4 +14,4 @@
 `index.html`은 만들어진 파일입니다. 틀은 `src.html`, 모형은 `parts/*.js`(양자·원자와 생물·일상과 천체·우주)에 있고, `python tools/build.py`로 합칩니다.
 
 ## 사진 출처
-인간 모형의 앞·뒤 사진: Jhenderson777, "Clothed human male front / back" (위키미디어 공용), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). 배경을 지우고 4배로 키웠으며, 뒤 사진은 앞 사진의 윤곽에 맞게 변형하고 팔은 앞 사진의 것을 썼습니다(`tools/human_photo.py`). 얼굴은 살색을 고르고 눈·눈썹·코·입을 다시 그렸습니다. 손은 사진에서 잘라 내고 따로 만든 손 모형(`tools/human_hand.py`)을 붙였습니다. 모형 코드는 `tools/human_part.js`, 합치기는 `tools/human_pack.py`. 이 사진에서 만든 `parts/human.js`의 그림 자료도 같은 라이선스를 따릅니다.
+인간 모형의 앞·뒤 사진: Jhenderson777, "Clothed human male front / back" (위키미디어 공용), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). 배경을 지우고 4배로 키웠으며, 뒤 사진은 앞 사진의 윤곽에 맞게 변형하고 팔은 앞 사진의 것을 썼습니다(`tools/human_photo.py`). 얼굴은 살색을 고르고 눈·눈썹·코·입을 다시 그렸습니다. 손은 사진에서 잘라 내고 따로 만든 손 모형(`tools/human_hand.py`)을 붙였습니다. 귀는 사진에 거의 보이지 않아 따로 만든 귀 모형(`tools/human_ear.py`)을 머리 옆에 붙였습니다. 모형 코드는 `tools/human_part.js`, 합치기는 `tools/human_pack.py`. 이 사진에서 만든 `parts/human.js`의 그림 자료도 같은 라이선스를 따릅니다.

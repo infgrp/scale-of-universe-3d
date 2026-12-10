@@ -273,6 +273,23 @@ for i in range(1, nA + 1):
 lab_, n_ = ndi.label(fm); fm = lab_ == (1 + int(np.argmax(ndi.sum(fm, lab_, range(1, n_ + 1)))))
 print('hands', hands_js)
 
+# 귀: 사진에서는 머리 옆 윤곽의 작은 혹으로만 보인다. 그 혹을 윤곽에서 깎아 내고(그대로 두면 귀 앞에 턱이 진다) 입체 귀(tools/human_ear.py)를 붙인다.
+# 붙일 높이는 눈썹~코밑 사이(눈보다 조금 아래가 가운데), 가로는 혹을 깎은 머리 윤곽에서 조금 안쪽, 앞뒤로는 윤곽선 바로 뒤.
+ear_at = []
+for sd, key in ((-1, 'eyeL'), (1, 'eyeR')):
+    rr = np.arange(int(0.14 * nf0), int(0.90 * nf0)) + PAD; fr = (rr - PAD) / nf0
+    ed = np.array([np.where(fm[r])[0][0 if sd < 0 else -1] for r in rr], float)
+    keep = (fr < 0.34) | (fr > 0.72)                                                  # 귀가 없는 높이만으로 매끈한 머리 옆선을 맞춘다
+    fit = np.polyval(np.polyfit(fr[keep], ed[keep], 3), fr)
+    wgt = np.clip((fr - 0.26) / 0.08, 0, 1) * np.clip((0.80 - fr) / 0.08, 0, 1)
+    tgt = ed + (fit - ed) * wgt; cut = 0
+    for r, t, e in zip(rr, tgt, ed):
+        if sd < 0 and t > e: fm[r, :int(round(t))] = False; cut = max(cut, t - e)
+        if sd > 0 and t < e: fm[r, int(round(t)) + 1:] = False; cut = max(cut, e - t)
+    yc = int((FACE[key][1] + 0.050) * nf0) + PAD
+    ear_at.append((sd, yc, float(np.interp(yc, rr, np.where(sd * (tgt - ed) < 0, tgt, ed)))))
+    print('ear side', sd, 'shaved up to', round(cut / K, 1), 'source px')
+
 # ---- 두께: 윤곽 안에서 ∇²h = -1 (가장자리 h = 0) → z = √(2h) 는 띠 모양에서 정확히 원 단면이 된다
 DH = 1120; s = DH / H; DW = int(round(W * s))
 m = cv2.resize(fm.astype(np.float32), (DW, DH), interpolation=cv2.INTER_AREA) > 0.5
@@ -313,11 +330,12 @@ relief += ridge(FACE['mouth'][0], FACE['mouth'][-1], 0.004, 0.004, 0.0075, 8) + 
 relief -= bump((FACE['mouth'][2][0], FACE['mouth'][2][1] + 0.065), 0.003, 0.016, 0.006)                              # 입술 아래 오목
 relief += bump(FACE['chin'], 0.007, 0.018, 0.014)                                                                    # 턱
 relief -= bump((FACE['chin'][0], FACE['chin'][1] + 0.16), 0.012, 0.05, 0.030)                                        # 턱 아래 목은 들어간다
-zf = np.where(m, np.maximum(zf + relief * np.clip(body / 0.02, 0, 1), 0.001), 0)
+zloc = cv2.GaussianBlur(ndi.maximum_filter(body, size=int(0.10 * DH)), (0, 0), 0.02 * DH) + 1e-6
+flat = np.clip((body / zloc - 0.45) / 0.30, 0, 1)                                     # 가파른 옆면에서는 굴곡을 넣지 않는다 (눈썹 굴곡이 관자놀이까지 이어져 턱이 지지 않게)
+zf = np.where(m, np.maximum(zf + relief * flat * flat * (3 - 2 * flat), 0.001), 0)
 hand_d = cv2.resize(hand, (DW, DH), interpolation=cv2.INTER_AREA)
 zf *= 1 - 0.62 * hand_d; zb *= 1 - 0.62 * hand_d                                   # 손은 납작하다 (두께 약 3 cm)
 # 옆면 정도: 가장자리 0 → 가운데 1. 앞·뒤 사진을 옆면에서 서로 섞어 이음매 띠를 없애는 데 쓴다
-zloc = cv2.GaussianBlur(ndi.maximum_filter(body, size=int(0.10 * DH)), (0, 0), 0.02 * DH) + 1e-6
 zn = cv2.resize(np.clip(body / zloc, 0, 1).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
 tt = np.clip(zn / 0.62, 0, 1); side = (0.5 * (1 - tt * tt * (3 - 2 * tt)))[..., None]   # 가장자리에서 0.5, 안쪽으로 0                       # 등은 가슴보다 평평하게
 dep = np.zeros((DH, DW, 3), np.uint8)
@@ -332,7 +350,10 @@ def rim_fill(rgb, wide=False):
     w = cv2.GaussianBlur((~ndi.binary_erosion(fm, iterations=2 * K)).astype(np.float32), (0, 0), K)[..., None]
     out = f * (1 - w) + sm * w
     w2 = (1 - np.clip((zn - (0.40 if wide else 0.22)) / (0.45 if wide else 0.33), 0, 1))[..., None] * fm[..., None]            # 가파른 옆면 전체: 세로로 고르게 해 가로 줄무늬를 없앤다
-    return (out * (1 - w2) + cv2.GaussianBlur(out, (0, 0), 1.5 * K, sigmaY=(9 if wide else 5) * K) * w2).astype(np.uint8)
+    out = out * (1 - w2) + cv2.GaussianBlur(out, (0, 0), 1.5 * K, sigmaY=(9 if wide else 5) * K) * w2
+    # 머리 옆면은 귀가 붙는 자리라 줄무늬가 눈에 띈다: 세로로 훨씬 넓게 고른다 (목 아래로는 하지 않는다)
+    w3 = w2 * np.clip((0.95 - (np.arange(H) - PAD) / nf0) / 0.15, 0, 1)[:, None, None]
+    return (out * (1 - w3) + cv2.GaussianBlur(out, (0, 0), 2 * K, sigmaY=18 * K) * w3).astype(np.uint8)
 
 
 F2, B2 = rim_fill(front).astype(np.float32), rim_fill(backw, True).astype(np.float32)   # 뒤 사진은 줄마다 늘여 맞춘 것이라 옆면을 더 넓게 고른다
@@ -344,8 +365,15 @@ for name, rgb in (('front', mixF), ('back', mixB)):
     if len(sys.argv) > 3: Image.fromarray(np.dstack([rgb, alpha]), 'RGBA').save('%s/cut_%s.png' % (sys.argv[3], name))
 buf = io.BytesIO(); Image.fromarray(dep, 'RGB').save(buf, 'PNG', optimize=True); out['depth'] = ('png', buf.getvalue()); print('depth', DW, DH, len(buf.getvalue()))
 if len(sys.argv) > 3: Image.fromarray(dep, 'RGB').save('%s/depth.png' % sys.argv[3])
+ears_js = []
+for sd, yc, edge in ear_at:                                                            # 귀 살색은 귀 바로 앞 머리 옆면의 색에 맞춘다
+    xa, xb = sorted((int(edge - sd * 0.015 * hw), int(edge - sd * 0.07 * hw))); dy_ = int(0.10 * nf0)
+    c = np.median(((mixF.astype(np.float32) + mixB) / 2)[yc - dy_:yc + dy_, xa:xb][fm[yc - dy_:yc + dy_, xa:xb]], axis=0)
+    ears_js.append('{ x: %.4f, y: %.4f, z: 0.016, side: %d, s: %.3f, col: [%d, %d, %d] }' % (
+        (edge - W / 2) * su - sd * 0.004, 1 - (yc - PAD) * su, sd, np.clip(0.27 * nf0 * su / (0.064 / 0.875), 0.92, 1.12), c[0], c[1], c[2]))
+print('ears', ears_js)
 js = ("  // 인간 사진 자료 (tools/human_photo.py 로 생성). 출처: Wikimedia Commons 'Clothed human male front/back.jpg', Jhenderson777, CC BY-SA 4.0.\n"
       "  // front·back: 배경을 지우고 4배로 키운 앞·뒤 사진 (뒤는 앞 윤곽에 맞춰 변형). depth: 빨강 = 앞 두께, 초록 = 뒤 두께 (255 = %g)\n"
-      "  const HUMAN_PHOTO = {\n    zmax: %g, pad: %g,\n    hands: [%s],\n" % (ZMAX, ZMAX, PAD / H, ", ".join(hands_js)))
+      "  const HUMAN_PHOTO = {\n    zmax: %g, pad: %g,\n    hands: [%s],\n    ears: [%s],\n" % (ZMAX, ZMAX, PAD / H, ", ".join(hands_js), ", ".join(ears_js)))
 for k, (ext, b) in out.items(): js += "    %s: 'data:image/%s;base64,%s',\n" % (k, ext, base64.b64encode(b).decode())
 open('tools/human_photo.js', 'w', encoding='utf-8', newline='\n').write(js + "  };\n")
