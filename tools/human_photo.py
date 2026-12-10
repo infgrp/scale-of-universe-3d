@@ -170,6 +170,23 @@ smooth_front = cv2.GaussianBlur(fill_outside(front, fm), (0, 0), 3.5 * K).astype
 dorsal = 0.45 * smooth_front + 0.55 * arm_col * 0.93
 backw = (backw * (1 - hand[..., None]) + dorsal * hand[..., None]).astype(np.uint8)
 
+# 사진의 손은 흐릿하고 손가락이 붙어 있어서 손목에서 잘라 낸다. 그 자리에 손가락이 있는 입체 손을 붙인다 (tools/human_part.js)
+hands_js = []; yy_, xx_ = np.mgrid[0:bh, 0:W - 2 * PAD]; su = 2.0 / bh
+for i in range(1, nA + 1):
+    comp = labA == i
+    if comp.sum() < 400 * K * K: continue
+    yb_ = np.where(comp.any(axis=1))[0].max(); yw = yb_ - int(0.100 * bh); ye = yw - int(0.07 * bh)
+    cen = lambda y: np.array([np.where(comp[y - 2 * K:y + 2 * K].any(axis=0))[0].mean(), y])
+    pw, pe = cen(yw), cen(ye); d = (pw - pe) / np.linalg.norm(pw - pe)
+    along = (xx_ - pw[0]) * d[0] + (yy_ - pw[1]) * d[1]; across = np.abs(-(xx_ - pw[0]) * d[1] + (yy_ - pw[1]) * d[0])
+    ww = 2 * across[comp & (np.abs(along) < K)].max()                                 # 손목 폭
+    col = np.median(fimg[comp & (along > -0.02 * bh) & (along < 0)], axis=0)
+    fm[PAD:H - PAD, PAD:W - PAD] &= ~(comp & (along > 0.012 * bh))
+    hands_js.append('{ x: %.4f, y: %.4f, dx: %.4f, dy: %.4f, w: %.4f, col: [%d, %d, %d] }' % (
+        (pw[0] + PAD - W / 2) * su, 1 - pw[1] * su, d[0], -d[1], ww * su, col[0], col[1], col[2]))
+lab_, n_ = ndi.label(fm); fm = lab_ == (1 + int(np.argmax(ndi.sum(fm, lab_, range(1, n_ + 1)))))
+print('hands', hands_js)
+
 # ---- 두께: 윤곽 안에서 ∇²h = -1 (가장자리 h = 0) → z = √(2h) 는 띠 모양에서 정확히 원 단면이 된다
 DH = 560; s = DH / H; DW = int(round(W * s))
 m = cv2.resize(fm.astype(np.float32), (DW, DH), interpolation=cv2.INTER_AREA) > 0.5
@@ -219,6 +236,6 @@ buf = io.BytesIO(); Image.fromarray(dep, 'RGB').save(buf, 'PNG', optimize=True);
 if len(sys.argv) > 3: Image.fromarray(dep, 'RGB').save('%s/depth.png' % sys.argv[3])
 js = ("  // 인간 사진 자료 (tools/human_photo.py 로 생성). 출처: Wikimedia Commons 'Clothed human male front/back.jpg', Jhenderson777, CC BY-SA 4.0.\n"
       "  // front·back: 배경을 지우고 4배로 키운 앞·뒤 사진 (뒤는 앞 윤곽에 맞춰 변형). depth: 빨강 = 앞 두께, 초록 = 뒤 두께 (255 = %g)\n"
-      "  const HUMAN_PHOTO = {\n    zmax: %g, pad: %g,\n" % (ZMAX, ZMAX, PAD / H))
+      "  const HUMAN_PHOTO = {\n    zmax: %g, pad: %g,\n    hands: [%s],\n" % (ZMAX, ZMAX, PAD / H, ", ".join(hands_js)))
 for k, (ext, b) in out.items(): js += "    %s: 'data:image/%s;base64,%s',\n" % (k, ext, base64.b64encode(b).decode())
 open('tools/human_photo.js', 'w', encoding='utf-8', newline='\n').write(js + "  };\n")
