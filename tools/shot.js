@@ -7,7 +7,7 @@ const { chromium } = require(path.join(process.env.TEMP, 'claude/s/794257186351/
   const b = await chromium.launch({ channel: 'msedge', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1400, height: 900 } });
   p.on('pageerror', e => console.log('ERR', e.message, (e.stack || '').split('\n').slice(1, 3).join(' | ')));
-  await p.goto('file:///' + path.resolve(html).split(path.sep).join('/'), { timeout: 180000 }); await p.waitForTimeout(6000);
+  await p.goto(/^https?:/.test(html) ? html : 'file:///' + path.resolve(html).split(path.sep).join('/'), { timeout: 180000 }); await p.waitForTimeout(6000);
   if (!(await p.evaluate(() => !!window.scaleApp))) { console.log('ERR app did not start:', await p.evaluate(() => document.getElementById('loadingStatus')?.textContent)); await b.close(); return; }
   for (const id of ids.split(',')) {
     await p.evaluate(([id, ang]) => { const a = window.scaleApp; const o = a.objectMap.get(id); a.selectObject(o, true); a.tween = null; a.currentExponent = a.targetExponent; a.hideDetailCard();
