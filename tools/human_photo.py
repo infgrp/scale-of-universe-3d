@@ -154,6 +154,22 @@ backw = cv2.remap(back_noarm, mapx, mapy, cv2.INTER_LINEAR, borderMode=cv2.BORDE
 wa = cv2.GaussianBlur(np.pad(arm_f, PAD).astype(np.float32), (0, 0), K * 0.8)[..., None]
 backw = (backw * (1 - wa) + front.astype(np.float32) * 0.93 * wa).astype(np.uint8)
 
+# 손: 팔 덩어리(왼·오른)마다 맨 아래에서 손 길이(키의 약 10.5%)만큼
+hand = np.zeros((H, W), np.float32); labA, nA = ndi.label(arm_f)
+for i in range(1, nA + 1):
+    comp = labA == i
+    if comp.sum() < 400 * K * K: continue
+    yb_ = np.where(comp.any(axis=1))[0].max(); y0_ = yb_ - int(0.105 * bh)
+    ramp = np.clip((np.arange(bh) - y0_) / (0.02 * bh), 0, 1)[:, None]          # 손목에서 부드럽게 시작
+    hand[PAD:H - PAD, PAD:W - PAD] = np.maximum(hand[PAD:H - PAD, PAD:W - PAD], comp * ramp)
+hand = cv2.GaussianBlur(hand, (0, 0), K)
+# 손등: 뒤에서는 손바닥이 보이면 안 되므로, 손바닥의 주름·밝은 살을 지우고 팔뚝 색에 가깝게 한다
+armpix = front[PAD:H - PAD, PAD:W - PAD][arm_f & (hand[PAD:H - PAD, PAD:W - PAD] < 0.05)]
+arm_col = np.median(armpix, axis=0) if len(armpix) else np.array([190, 150, 130])
+smooth_front = cv2.GaussianBlur(fill_outside(front, fm), (0, 0), 3.5 * K).astype(np.float32)
+dorsal = 0.45 * smooth_front + 0.55 * arm_col * 0.93
+backw = (backw * (1 - hand[..., None]) + dorsal * hand[..., None]).astype(np.uint8)
+
 # ---- 두께: 윤곽 안에서 ∇²h = -1 (가장자리 h = 0) → z = √(2h) 는 띠 모양에서 정확히 원 단면이 된다
 DH = 560; s = DH / H; DW = int(round(W * s))
 m = cv2.resize(fm.astype(np.float32), (DW, DH), interpolation=cv2.INTER_AREA) > 0.5
@@ -172,7 +188,13 @@ body = CAP * np.tanh(z / CAP)                                                   
 head = np.clip((0.150 - yrel) / 0.035, 0, 1)[:, None]                                # 머리는 앞뒤로 깊다
 foot = np.clip((yrel - 0.945) / 0.02, 0, 1)[:, None]                                 # 발은 앞으로 길다
 zf = body * (1 + 0.55 * head + 1.3 * foot); zb = body * (1 + 0.65 * head + 0.25 * foot)
-zb *= 1 - 0.18 * np.exp(-((yrel - 0.30) / 0.10) ** 2)[:, None]                       # 등은 가슴보다 평평하게
+zb *= 1 - 0.18 * np.exp(-((yrel - 0.30) / 0.10) ** 2)[:, None]
+hand_d = cv2.resize(hand, (DW, DH), interpolation=cv2.INTER_AREA)
+zf *= 1 - 0.62 * hand_d; zb *= 1 - 0.62 * hand_d                                   # 손은 납작하다 (두께 약 3 cm)
+# 옆면 정도: 가장자리 0 → 가운데 1. 앞·뒤 사진을 옆면에서 서로 섞어 이음매 띠를 없애는 데 쓴다
+zloc = cv2.GaussianBlur(ndi.maximum_filter(body, size=int(0.10 * DH)), (0, 0), 0.02 * DH) + 1e-6
+zn = cv2.resize(np.clip(body / zloc, 0, 1).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+tt = np.clip(zn / 0.62, 0, 1); side = (0.5 * (1 - tt * tt * (3 - 2 * tt)))[..., None]   # 가장자리에서 0.5, 안쪽으로 0                       # 등은 가슴보다 평평하게
 dep = np.zeros((DH, DW, 3), np.uint8)
 dep[..., 0] = np.clip(zf / ZMAX * 255, 0, 255); dep[..., 1] = np.clip(zb / ZMAX * 255, 0, 255)
 
@@ -186,7 +208,10 @@ def rim_fill(rgb):
     return (f * (1 - w) + sm * w).astype(np.uint8)
 
 
-for name, rgb in (('front', rim_fill(front)), ('back', rim_fill(backw))):
+F2, B2 = rim_fill(front).astype(np.float32), rim_fill(backw).astype(np.float32)
+Fs, Bs = cv2.GaussianBlur(F2, (0, 0), 1.5 * K), cv2.GaussianBlur(B2, (0, 0), 1.5 * K)
+mixF, mixB = (F2 * (1 - side) + Bs * side).astype(np.uint8), (B2 * (1 - side) + Fs * side).astype(np.uint8)
+for name, rgb in (('front', mixF), ('back', mixB)):
     buf = io.BytesIO(); Image.fromarray(np.dstack([rgb, alpha]), 'RGBA').save(buf, 'WEBP', quality=90, method=6); out[name] = ('webp', buf.getvalue())
     print(name, rgb.shape[1], rgb.shape[0], len(buf.getvalue()))
     if len(sys.argv) > 3: Image.fromarray(np.dstack([rgb, alpha]), 'RGBA').save('%s/cut_%s.png' % (sys.argv[3], name))

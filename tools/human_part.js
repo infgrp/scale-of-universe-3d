@@ -62,7 +62,7 @@
       const tex = new B.Texture(P[key], scene, false, true, B.Texture.TRILINEAR_SAMPLINGMODE); tex.hasAlpha = true;
       tex.wrapU = tex.wrapV = B.Texture.CLAMP_ADDRESSMODE; tex.anisotropicFilteringLevel = 16;
       const mat = new B.StandardMaterial('human_photo_' + key, scene);
-      mat.diffuseTexture = tex; mat.emissiveTexture = tex; tex.level = 1; mat.diffuseColor = new B.Color3(0.72, 0.72, 0.72);
+      mat.diffuseTexture = tex; mat.emissiveTexture = tex; tex.level = 1; mat.diffuseColor = new B.Color3(0.5, 0.5, 0.5);   // 살색이 조명에 하얗게 뜨지 않게
       mat.emissiveColor = new B.Color3(0, 0, 0); mat.useEmissiveAsIllumination = false;
       mat.specularColor = new B.Color3(0.05, 0.05, 0.05); mat.specularPower = 12;
       mat.transparencyMode = B.Material.MATERIAL_ALPHATEST; mat.alphaCutOff = 0.5; mat.backFaceCulling = true;
