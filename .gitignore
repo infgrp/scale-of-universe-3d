@@ -1,3 +1,4 @@
 tools/test_*.html
 tools/out*/
 tools/base.html
+__pycache__/
