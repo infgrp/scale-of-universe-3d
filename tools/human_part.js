@@ -11,7 +11,7 @@
     const cv = document.createElement('canvas'); cv.width = DW; cv.height = DH;
     const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(depthImg, 0, 0);
     const px = g.getImageData(0, 0, DW, DH).data;
-    const GY = 340, GX = Math.round(GY * DW / DH), nx = GX + 1, ny = GY + 1;
+    const GY = 560, GX = Math.round(GY * DW / DH), nx = GX + 1, ny = GY + 1;
     const sample = (u, v, ch) => {                              // 두께 그림을 부드럽게 읽기
       const x = Math.min(DW - 1.001, Math.max(0, u * DW - 0.5)), y = Math.min(DH - 1.001, Math.max(0, v * DH - 0.5));
       const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = (y0 * DW + x0) * 4 + ch;
@@ -21,6 +21,14 @@
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i; zf[k] = sample(i / GX, j / GY, 0); zb[k] = sample(i / GX, j / GY, 1);
       inside[k] = zf[k] > 0.004 ? 1 : 0; if (!inside[k]) zf[k] = zb[k] = 0;
+    }
+    for (const z of [zf, zb]) for (let pass = 0; pass < 2; pass++) {          // 8비트 두께 그림의 계단 티를 없앤다 (윤곽 안에서만)
+      const o = z.slice();
+      for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i; if (!inside[k]) continue; let sum = o[k] * 4, w = 4;
+        for (const d of [-1, 1, -nx, nx]) if (inside[k + d]) { sum += o[k + d]; w++; }
+        z[k] = sum / w;
+      }
     }
     const span = 1 - 2 * P.pad, unit = 2 / span;                // 그림 세로 전체 = unit, 몸 = 2
     const pos = [], uv = [], rims = [], idF = new Int32Array(nx * ny).fill(-1), idB = new Int32Array(nx * ny).fill(-1);
@@ -47,6 +55,14 @@
       if (nz * (s ? 1 : -1) < 0) for (let i = 0; i < tris[s].length; i += 3) { const t = tris[s][i + 1]; tris[s][i + 1] = tris[s][i + 2]; tris[s][i + 2] = t; }
     }
     const idx = tris[0].concat(tris[1]), nor = []; B.VertexData.ComputeNormals(pos, idx, nor);
+    for (let pass = 0; pass < 4; pass++) {                      // 법선을 이웃끼리 고르게 해서 옆면의 잔물결 그늘을 없앤다
+      const acc = Float32Array.from(nor);
+      for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) {
+        const p = idx[t + e] * 3, q = idx[t + (e + 1) % 3] * 3;
+        acc[p] += nor[q]; acc[p + 1] += nor[q + 1]; acc[p + 2] += nor[q + 2]; acc[q] += nor[p]; acc[q + 1] += nor[p + 1]; acc[q + 2] += nor[p + 2];
+      }
+      for (let i = 0; i < acc.length; i += 3) { const l = Math.hypot(acc[i], acc[i + 1], acc[i + 2]) || 1; nor[i] = acc[i] / l; nor[i + 1] = acc[i + 1] / l; nor[i + 2] = acc[i + 2] / l; }
+    }
     // 가장자리 꼭짓점은 앞·뒤 면의 법선이 서로 지워져 0 이 되므로, 윤곽 바깥쪽을 향하는 옆 방향으로 직접 정한다
     const at = (i, j) => (i < 0 || j < 0 || i >= nx || j >= ny) ? 0 : inside[j * nx + i];
     for (let r = 0; r < rims.length; r += 3) {
@@ -75,52 +91,32 @@
     return mesh;
   }
 
-  // 손가락 다섯 개가 마디까지 있는 손. 손목이 원점, 손끝 방향·엄지 쪽·손바닥 방향(-z)을 받아 그 자리에 만든다.
-  // 치수는 성인 손 (길이 약 19 cm) 을 키 2.0 단위로 옮긴 것. 힘을 뺀 손처럼 손가락을 조금 오므린다.
+  // 손: 미리 만들어 둔 한 덩어리 곡면(HUMAN_HAND)을 사진에서 잰 손목 위치·팔뚝 방향·손목 폭·살색에 맞춰 붙인다.
+  // 왼손·오른손은 엄지가 몸 바깥쪽을 향하도록 같은 모형을 뒤집어 쓴다.
+  const bytes = (b64) => { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; };
   function buildHand(scene, h, name) {
-    const V = B.Vector3, s = Math.min(1.2, Math.max(0.92, h.w / 0.072));
-    const Y = new V(h.dx, h.dy, 0).normalize(), X = new V(-h.dy, h.dx, 0).normalize(); if (X.x * h.x < 0) X.scaleInPlace(-1);   // 엄지는 몸 바깥쪽
-    const W0 = new V(h.x, h.y, 0), P = (x, y, z) => W0.add(X.scale(x * s)).add(Y.scale(y * s)).add(new V(0, 0, z * s));
-    const parts = [], rad = Math.PI / 180;
-    const seg = (a, b, r0) => {
-      const d = b.subtract(a), len = d.length(), r = r0 * s;
-      const m = B.MeshBuilder.CreateCapsule('c', { radius: r, height: len + 2 * r, tessellation: 14, subdivisions: 1, capSubdivisions: 6 }, scene);
-      const u = d.scale(1 / len), ax = V.Cross(V.Up(), u), al = ax.length();
-      m.rotationQuaternion = al < 1e-6 ? B.Quaternion.Identity() : B.Quaternion.RotationAxis(ax.scale(1 / al), Math.acos(Math.max(-1, Math.min(1, u.y))));
-      m.position = a.add(b).scale(0.5); parts.push(m);
-    };
-    const blob = (c, sx, sy, sz) => {                            // 길쭉한 덩어리 (손바닥·손목)
-      const m = B.MeshBuilder.CreateSphere('b', { diameter: 1, segments: 14 }, scene); m.scaling.set(sx * s, sy * s, sz * s);
-      const u = Y, ax = V.Cross(V.Up(), u), al = ax.length();
-      m.rotationQuaternion = al < 1e-6 ? B.Quaternion.Identity() : B.Quaternion.RotationAxis(ax.scale(1 / al), Math.acos(Math.max(-1, Math.min(1, u.y))));
-      m.position = c; parts.push(m);
-    };
-    // 손가락: [손등뼈 시작 x, 손가락 뿌리 x, 뿌리 y, 길이, 굵기, 벌어짐 각]
-    const F = [[0.020, 0.034, 0.110, 0.080, 0.0098, 7], [0.007, 0.012, 0.117, 0.090, 0.0102, 1], [-0.007, -0.011, 0.112, 0.083, 0.0096, -5], [-0.020, -0.032, 0.100, 0.064, 0.0086, -12]];
-    F.forEach((f, n) => {
-      const k = P(f[1], f[2], -0.002); seg(P(f[0], 0.012, 0), k, 0.0150);             // 손등뼈 (손바닥을 이룬다)
-      let p = k; const a = f[5] * rad, curl = [14 + n * 2, 36 + n * 4, 54 + n * 5], part = [0.46, 0.30, 0.24];
-      for (let j = 0; j < 3; j++) {
-        const c = curl[j] * rad, L = f[3] * part[j];
-        const q = p.add(X.scale(Math.sin(a) * Math.cos(c) * L * s)).add(Y.scale(Math.cos(a) * Math.cos(c) * L * s)).add(new V(0, 0, -Math.sin(c) * L * s));
-        seg(p, q, f[4] * (1 - 0.09 * j)); p = q;
-      }
-    });
-    // 엄지: 손목 옆에서 비스듬히 나와 두 마디
-    let p = P(0.022, 0.018, -0.004); const T = [[0.048, 0.0150, 42, 22], [0.036, 0.0112, 30, 30], [0.030, 0.0100, 20, 36]];
-    T.forEach((t) => {
-      const a = t[2] * rad, c = t[3] * rad;
-      const q = p.add(X.scale(Math.sin(a) * Math.cos(c) * t[0] * s)).add(Y.scale(Math.cos(a) * Math.cos(c) * t[0] * s)).add(new V(0, 0, -Math.sin(c) * t[0] * s));
-      seg(p, q, t[1]); p = q;
-    });
-    blob(P(0.002, 0.062, 0.001), 0.090, 0.112, 0.030);            // 손바닥
-    blob(P(0.020, 0.040, -0.006), 0.040, 0.060, 0.030);           // 엄지 두덩
-    blob(P(0, 0.004, 0), h.w / s * 0.98, 0.070, h.w / s * 0.66);  // 손목 (사진의 팔뚝 끝과 이어지는 곳)
-    const mesh = B.Mesh.MergeMeshes(parts, true, true); mesh.name = name;
-    const c = new B.Color3(h.col[0] / 255, h.col[1] / 255, h.col[2] / 255), mat = new B.StandardMaterial(name + '_mat', scene);
-    mat.diffuseColor = c.scale(0.42); mat.emissiveColor = c.scale(0.62);          // 사진으로 입힌 팔뚝과 같은 밝기로 보이게 맞춘 값
-    mat.specularColor = new B.Color3(0, 0, 0);                                         // 살은 번들거리지 않는다
-    mesh.material = mat; mesh.isPickable = false;
+    const D = HUMAN_HAND, q = new Uint16Array(bytes(D.pos).buffer), cf = bytes(D.col), ix = new Uint16Array(bytes(D.idx).buffer), n = q.length / 3;
+    const M = 1 / 0.875, s = M * Math.min(1.10, Math.max(0.95, h.w * 0.875 / 0.058));           // m → 키 2.0 단위, 손목 폭에 맞춘 배율
+    const yl = Math.hypot(h.dx, h.dy), Yx = h.dx / yl, Yy = h.dy / yl; let Xx = -Yy, Xy = Yx; if (Xx * h.x < 0) { Xx = -Xx; Xy = -Xy; }
+    const mirrored = (Xx * Yy - Xy * Yx) < 0, pos = new Float32Array(n * 3), col = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      const lx = (D.lo[0] + q[i * 3] / 65535 * D.size) * s, ly = (D.lo[1] + q[i * 3 + 1] / 65535 * D.size) * s, lz = (D.lo[2] + q[i * 3 + 2] / 65535 * D.size) * s;
+      pos[i * 3] = h.x + Xx * lx + Yx * ly; pos[i * 3 + 1] = h.y + Xy * lx + Yy * ly; pos[i * 3 + 2] = lz;
+      for (let c = 0; c < 3; c++) col[i * 4 + c] = Math.min(1, h.col[c] / 255 * cf[i * 3 + c] / 255 * 1.6);
+      col[i * 4 + 3] = 1;
+    }
+    const idx = new Uint32Array(ix.length);
+    for (let i = 0; i < ix.length; i += 3) { idx[i] = ix[i]; idx[i + 1] = mirrored ? ix[i + 1] : ix[i + 2]; idx[i + 2] = mirrored ? ix[i + 2] : ix[i + 1]; }
+    let nor = []; B.VertexData.ComputeNormals(pos, idx, nor);
+    let out = 0, cx = 0, cy = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pos[i * 3]; cy += pos[i * 3 + 1]; cz += pos[i * 3 + 2]; } cx /= n; cy /= n; cz /= n;
+    for (let i = 0; i < n; i += 7) out += nor[i * 3] * (pos[i * 3] - cx) + nor[i * 3 + 1] * (pos[i * 3 + 1] - cy) + nor[i * 3 + 2] * (pos[i * 3 + 2] - cz);
+    if (out < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } nor = []; B.VertexData.ComputeNormals(pos, idx, nor); }
+    const mesh = new B.Mesh(name, scene), vd = new B.VertexData();
+    vd.positions = pos; vd.indices = idx; vd.normals = nor; vd.colors = col; vd.applyToMesh(mesh);
+    const mat = new B.StandardMaterial(name + '_mat', scene);
+    mat.diffuseColor = new B.Color3(0.46, 0.46, 0.46); mat.emissiveColor = new B.Color3(0.66, 0.66, 0.66);   // 사진으로 입힌 팔뚝과 같은 밝기로 보이게 맞춘 값
+    mat.specularColor = new B.Color3(0, 0, 0);                                                              // 살은 번들거리지 않는다
+    mesh.material = mat; mesh.isPickable = false; mesh.useVertexColors = true;
     return mesh;
   }
 

@@ -93,6 +93,92 @@ def leg_gap(row, cx, tol):
 fmask = fm[PAD:H - PAD, PAD:W - PAD]; fimg = front[PAD:H - PAD, PAD:W - PAD]
 nf0 = landmarks(fmask, fmask)[0]; nb0 = landmarks(bm, bm)[0]
 
+# ---- 얼굴 다듬기. 원본 얼굴이 가로 40픽셀쯤이라 눈·코·입이 뭉개져 있다. 위치를 재서(아래 FACE) 또렷하게 다시 그린다.
+# 좌표는 머리 상자(가로: 머리 왼쪽 끝~오른쪽 끝, 세로: 정수리~목의 가장 가는 곳) 안의 비율. 이 사진에서 직접 잰 값이다.
+FACE = dict(eyeL=(0.275, 0.468), eyeR=(0.665, 0.448), browL=[(0.165, 0.395), (0.28, 0.372), (0.40, 0.385)], browR=[(0.535, 0.368), (0.66, 0.350), (0.80, 0.368)],
+            bridge=(0.468, 0.455), tip=(0.452, 0.598), nostL=(0.405, 0.640), nostR=(0.522, 0.634),
+            mouth=[(0.330, 0.768), (0.415, 0.758), (0.480, 0.761), (0.560, 0.753), (0.645, 0.752)], chin=(0.48, 0.905), seam=0.50)
+hx = np.where(fmask[:nf0].any(axis=0))[0]; hx0, hx1 = hx.min(), hx.max(); hw = hx1 - hx0
+fpt = lambda q: np.array([hx0 + q[0] * hw + PAD, q[1] * nf0 + PAD])                   # 머리 상자 비율 → 사진 좌표(여백 포함)
+Ff = front.astype(np.float32)
+
+# (1) 얼굴 한가운데에서 좌우 색이 뚝 갈리는 줄(원본 JPEG 에 있음)을 없앤다: 줄 양옆의 평균 색을 높이마다 재서 맞춘다
+y0f, y1f = PAD + int(0.10 * nf0), PAD + int(1.05 * nf0); xs0, xs1 = int(fpt((FACE['seam'] - 0.08, 0))[0]), int(fpt((FACE['seam'] + 0.08, 0))[0])
+lum = Ff[y0f:y1f].mean(axis=2); gcol = np.abs(cv2.GaussianBlur(lum, (0, 0), K)[:, 2 * K:] - cv2.GaussianBlur(lum, (0, 0), K)[:, :-2 * K]).mean(axis=0)
+seam = xs0 + int(np.argmax(gcol[xs0 - K:xs1 - K])); bw_ = int(0.10 * hw)
+def band_mean(xa, xb):
+    m = Ff[y0f:y1f, xa:xb].mean(axis=1)                                                # (줄 수, 3)
+    return np.stack([ndi.gaussian_filter1d(m[:, c], 0.07 * nf0, mode='nearest') for c in range(3)], 1)
+mL, mR = band_mean(seam - bw_ - K, seam - K), band_mean(seam + K, seam + bw_ + K); mid = (mL + mR) / 2
+gL, gR = mid / mL, mid / mR
+step = 1 / (1 + np.exp(-(np.arange(W) - seam) / (0.6 * K)))                           # 0 = 왼쪽, 1 = 오른쪽
+reach = np.exp(-(((np.arange(W) - seam) / (0.42 * hw)) ** 4))                         # 줄에서 멀어지면 손대지 않는다
+vfade = np.clip((np.arange(y0f, y1f) - y0f) / (0.08 * nf0), 0, 1) * np.clip((y1f - np.arange(y0f, y1f)) / (0.12 * nf0), 0, 1)
+gain = gL[:, None, :] * (1 - step)[None, :, None] + gR[:, None, :] * step[None, :, None]
+gain = 1 + (gain - 1) * (reach[None, :, None] * vfade[:, None, None])
+Ff[y0f:y1f] *= gain
+print('face seam at x =', seam, 'gain L', gL.mean(axis=0).round(3), 'R', gR.mean(axis=0).round(3))
+
+# (1-2) 얼굴·목의 탁한 보랏빛(원본의 조명·압축 탓)을 걷어 낸다: 큰 얼룩은 버리고 고른 살색 위에 잔 명암만 남긴다
+TONE = np.array([201, 156, 134], np.float32)                                          # 팔뚝의 밝은 쪽과 비슷한 살색
+yA, yB = PAD, PAD + int(1.45 * nf0); reg = Ff[yA:yB]; L_ = reg.mean(axis=2)
+skin_px = np.pad(fmask, PAD)[yA:yB] & (L_ > 62) & (reg[..., 0] > reg[..., 2] - 6)      # 검은 옷은 뺀다
+rows_ = (np.arange(yA, yB) - PAD) / nf0
+skin_px = ndi.binary_fill_holes(ndi.binary_closing(skin_px, iterations=3 * K)) & np.pad(fmask, PAD)[yA:yB]   # 살 안의 짙은 그늘 얼룩도 살로 친다
+skin_px &= (rows_ > 0.10)[:, None]                                                     # 머리카락은 그대로
+wS = cv2.GaussianBlur(skin_px.astype(np.float32), (0, 0), 1.5 * K) * np.clip((rows_ - 0.10) / 0.10, 0, 1)[:, None]
+den = cv2.GaussianBlur(skin_px.astype(np.float32), (0, 0), 0.10 * hw) + 1e-3
+Lb = cv2.GaussianBlur(L_ * skin_px, (0, 0), 0.10 * hw) / den
+detail = np.clip(L_ / np.maximum(Lb, 1), 0.90, 1.10) ** 0.9
+near_seam = np.exp(-((np.arange(W) - seam) / (0.05 * hw)) ** 2)[None, :]                 # 갈림 줄 둘레는 잔 명암도 좌우로 고르게
+detail = detail * (1 - near_seam) + cv2.blur(detail, (int(0.14 * hw) | 1, 1)) * near_seam
+# 얼굴 전체의 완만한 입체감: 가운데가 밝고 옆·턱 아래로 갈수록 조금 어둡다
+xx_ = (np.arange(W) - (hx0 + PAD + 0.47 * hw)) / (0.5 * hw); shade = 1.03 - 0.13 * np.clip(np.abs(xx_), 0, 1.2)[None, :] ** 2 - 0.10 * np.clip(rows_ - 0.95, 0, 0.4)[:, None] / 0.4
+new = TONE[None, None, :] * (detail * shade)[..., None]
+Ff[yA:yB] = reg * (1 - wS[..., None]) + new * wS[..., None]
+
+# (2) 눈·눈썹·콧구멍·입술을 또렷하게 다시 그린다
+SS = 4                                                                                 # 4배로 그렸다가 줄여 매끈하게
+def layer(draw, blur=0.8):
+    m = np.zeros(((int(1.3 * nf0) + 2 * PAD) * SS, W * SS), np.uint8); draw(m)
+    m = cv2.resize(m, (W, int(1.3 * nf0) + 2 * PAD), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    return cv2.GaussianBlur(m, (0, 0), blur) if blur else m
+def paint(m, colr, alpha):
+    hh = m.shape[0]; a = (m * alpha)[..., None]; Ff[:hh] = Ff[:hh] * (1 - a) + np.array(colr, np.float32) * a
+ip = lambda q: tuple(int(round(v * SS)) for v in q)
+tilt = np.degrees(np.arctan2(fpt(FACE['eyeR'])[1] - fpt(FACE['eyeL'])[1], fpt(FACE['eyeR'])[0] - fpt(FACE['eyeL'])[0]))
+ew, eh = 0.172 * hw, 0.172 * hw * 0.33
+skin_col = TONE.copy()
+hair_col = np.median(Ff[PAD + int(0.015 * nf0):PAD + int(0.07 * nf0), int(fpt((0.35, 0))[0]):int(fpt((0.65, 0))[0])].reshape(-1, 3), axis=0)
+for key in ('eyeL', 'eyeR'):
+    c = fpt(FACE[key]); A = (int(ew / 2 * SS), int(eh / 2 * SS)); r = eh * 0.62
+    paint(layer(lambda m: cv2.ellipse(m, ip(c), (int(A[0] * 1.35), int(A[1] * 2.3)), tilt, 0, 360, 255, -1, cv2.LINE_AA), 3.0), skin_col * 0.80, 0.42)   # 눈두덩의 옅은 그늘
+    white = layer(lambda m: cv2.ellipse(m, ip(c), A, tilt, 0, 360, 255, -1, cv2.LINE_AA), 0.9)
+    paint(white, (188, 172, 164), 0.88)                                                # 흰자 (그늘져서 새하얗지 않다)
+    ic = c + np.array([0, -0.16 * eh])                                                 # 홍채 윗부분은 눈꺼풀에 가린다
+    paint(layer(lambda m: cv2.circle(m, ip(ic), int(r * SS), 255, -1, cv2.LINE_AA), 0.8) * white, (74, 70, 62), 0.95)                # 홍채
+    paint(layer(lambda m: cv2.circle(m, ip(ic), int(r * 0.45 * SS), 255, -1, cv2.LINE_AA), 0.7) * white, (16, 12, 11), 0.95)         # 동공
+    paint(layer(lambda m: cv2.circle(m, ip(ic + np.array([-0.30 * r, -0.10 * r])), int(max(1, 0.16 * r) * SS), 255, -1, cv2.LINE_AA), 0.6) * white, (235, 235, 235), 0.60)
+    paint(layer(lambda m: cv2.ellipse(m, ip(c), (A[0] + SS // 2, A[1] + SS // 2), tilt, 180, 360, 255, int(2.3 * SS), cv2.LINE_AA), 0.9), (48, 32, 27), 0.80)   # 윗눈꺼풀 선·속눈썹
+    paint(layer(lambda m: cv2.ellipse(m, ip(c), (A[0], A[1] + SS // 2), tilt, 20, 160, 255, int(1.0 * SS), cv2.LINE_AA), 1.0), (120, 82, 74), 0.40)             # 아랫눈꺼풀
+    paint(layer(lambda m: cv2.ellipse(m, ip(c + np.array([0, -0.75 * eh])), (int(A[0] * 0.95), int(A[1] * 1.3)), tilt, 200, 340, 255, int(1.3 * SS), cv2.LINE_AA), 1.3), skin_col * 0.66, 0.38)  # 쌍꺼풀 그늘
+for key in ('browL', 'browR'):
+    pts = np.array([ip(fpt(q)) for q in FACE[key]], np.int32)
+    paint(layer(lambda m: cv2.polylines(m, [pts], False, 255, int(0.026 * nf0 * SS), cv2.LINE_AA), 1.6), hair_col * 0.78, 0.62)
+for key in ('nostL', 'nostR'):
+    paint(layer(lambda m: cv2.ellipse(m, ip(fpt(FACE[key])), (int(0.024 * hw * SS), int(0.013 * nf0 * SS)), tilt, 0, 360, 255, -1, cv2.LINE_AA), 0.9), (52, 30, 28), 0.78)
+tipc = fpt(FACE['tip'])
+paint(layer(lambda m: cv2.ellipse(m, ip(tipc + np.array([0, 0.028 * nf0])), (int(0.075 * hw * SS), int(0.012 * nf0 * SS)), tilt, 0, 360, 255, -1, cv2.LINE_AA), 2.0), skin_col * 0.66, 0.30)   # 코밑 그늘
+paint(layer(lambda m: cv2.ellipse(m, ip(tipc + np.array([0, -0.035 * nf0])), (int(0.028 * hw * SS), int(0.06 * nf0 * SS)), tilt, 0, 360, 255, -1, cv2.LINE_AA), 3.0), np.minimum(skin_col * 1.16, 255), 0.30)  # 콧등 밝은 줄
+mp = np.array([fpt(q) for q in FACE['mouth']])
+up = mp + np.array([[0, 0], [0, -0.020 * nf0], [0, -0.012 * nf0], [0, -0.021 * nf0], [0, 0]]); lo_ = mp + np.array([[0, 0], [0, 0.028 * nf0], [0, 0.036 * nf0], [0, 0.029 * nf0], [0, 0]])
+poly = lambda P_: np.array([ip(q) for q in P_], np.int32)
+paint(layer(lambda m: cv2.fillPoly(m, [poly(np.vstack([mp, lo_[::-1]]))], 255, cv2.LINE_AA), 1.3), (172, 104, 98), 0.50)            # 아랫입술
+paint(layer(lambda m: cv2.fillPoly(m, [poly(np.vstack([up, mp[::-1]]))], 255, cv2.LINE_AA), 1.1), (150, 86, 82), 0.52)              # 윗입술
+paint(layer(lambda m: cv2.polylines(m, [poly(mp)], False, 255, int(1.7 * SS), cv2.LINE_AA), 0.7), (78, 38, 38), 0.82)               # 입술 사이 선
+paint(layer(lambda m: cv2.ellipse(m, ip(mp[2] + np.array([0, 0.060 * nf0])), (int(0.10 * hw * SS), int(0.010 * nf0 * SS)), tilt, 0, 360, 255, -1, cv2.LINE_AA), 2.2), skin_col * 0.70, 0.28)   # 입술 아래 그늘
+front[:] = np.clip(Ff, 0, 255).astype(np.uint8)
+
 arm_f = skin(fimg, fmask, nf0 + int(0.03 * bh), int(0.62 * bh)); arm_b = skin(back, bm, nb0 + int(0.03 * bh), int(0.62 * bh))
 body_f, body_b = fmask & ~arm_f, bm & ~arm_b
 (nf, cf, cxf), (nb, cb, cxb) = landmarks(fmask, body_f), landmarks(bm, body_b)
@@ -188,7 +274,7 @@ lab_, n_ = ndi.label(fm); fm = lab_ == (1 + int(np.argmax(ndi.sum(fm, lab_, rang
 print('hands', hands_js)
 
 # ---- 두께: 윤곽 안에서 ∇²h = -1 (가장자리 h = 0) → z = √(2h) 는 띠 모양에서 정확히 원 단면이 된다
-DH = 560; s = DH / H; DW = int(round(W * s))
+DH = 1120; s = DH / H; DW = int(round(W * s))
 m = cv2.resize(fm.astype(np.float32), (DW, DH), interpolation=cv2.INTER_AREA) > 0.5
 ids = -np.ones(m.shape, int); ids[m] = np.arange(m.sum()); n = int(m.sum())
 ys, xs = np.where(m); rows, cols, vals = [np.arange(n)], [np.arange(n)], [np.full(n, 4.0)]
@@ -206,6 +292,28 @@ head = np.clip((0.150 - yrel) / 0.035, 0, 1)[:, None]                           
 foot = np.clip((yrel - 0.945) / 0.02, 0, 1)[:, None]                                 # 발은 앞으로 길다
 zf = body * (1 + 0.55 * head + 1.3 * foot); zb = body * (1 + 0.65 * head + 0.25 * foot)
 zb *= 1 - 0.18 * np.exp(-((yrel - 0.30) / 0.10) ** 2)[:, None]
+# 얼굴 굴곡: 코·눈두덩·눈 오목·광대·입술·턱 (위치는 FACE, 높이는 성인 얼굴의 어림값. 단위는 키 = 2)
+upx = (DH - 2 * PAD * s) / 2.0                                                       # 1 단위가 두께 그림에서 몇 픽셀인가
+dyy, dxx = np.mgrid[0:DH, 0:DW].astype(np.float32)
+def bump(q, amp, sx, sy=None):
+    c = fpt(q) * s; sy = sy or sx
+    return amp * np.exp(-(((dxx - c[0]) / (sx * upx)) ** 2 + ((dyy - c[1]) / (sy * upx)) ** 2) / 2)
+def ridge(q0, q1, a0, a1, sig, n=14):
+    out = np.zeros((DH, DW), np.float32)
+    for t in np.linspace(0, 1, n):
+        out = np.maximum(out, bump((q0[0] + t * (q1[0] - q0[0]), q0[1] + t * (q1[1] - q0[1])), a0 + t * (a1 - a0), sig))
+    return out
+relief = ridge(FACE['bridge'], FACE['tip'], 0.007, 0.021, 0.0095)                    # 콧등
+relief += bump(FACE['tip'], 0.008, 0.012) + bump(FACE['nostL'], 0.005, 0.009) + bump(FACE['nostR'], 0.005, 0.009)   # 코끝·콧방울
+for kb in ('browL', 'browR'): relief += ridge(FACE[kb][0], FACE[kb][2], 0.0045, 0.0045, 0.010, 8)                   # 눈두덩
+for ke in ('eyeL', 'eyeR'):
+    relief -= bump(FACE[ke], 0.0075, 0.015, 0.010)                                                                  # 눈 오목
+    relief += bump((FACE[ke][0], FACE[ke][1] + 0.17), 0.004, 0.022)                                                 # 광대
+relief += ridge(FACE['mouth'][0], FACE['mouth'][-1], 0.004, 0.004, 0.0075, 8) + bump(FACE['mouth'][2], 0.003, 0.016, 0.008)   # 입술
+relief -= bump((FACE['mouth'][2][0], FACE['mouth'][2][1] + 0.065), 0.003, 0.016, 0.006)                              # 입술 아래 오목
+relief += bump(FACE['chin'], 0.007, 0.018, 0.014)                                                                    # 턱
+relief -= bump((FACE['chin'][0], FACE['chin'][1] + 0.16), 0.012, 0.05, 0.030)                                        # 턱 아래 목은 들어간다
+zf = np.where(m, np.maximum(zf + relief * np.clip(body / 0.02, 0, 1), 0.001), 0)
 hand_d = cv2.resize(hand, (DW, DH), interpolation=cv2.INTER_AREA)
 zf *= 1 - 0.62 * hand_d; zb *= 1 - 0.62 * hand_d                                   # 손은 납작하다 (두께 약 3 cm)
 # 옆면 정도: 가장자리 0 → 가운데 1. 앞·뒤 사진을 옆면에서 서로 섞어 이음매 띠를 없애는 데 쓴다
@@ -217,16 +325,18 @@ dep[..., 0] = np.clip(zf / ZMAX * 255, 0, 255); dep[..., 1] = np.clip(zb / ZMAX 
 
 alpha = (ndi.gaussian_filter(fm.astype(np.float32), 1.0) * 255).astype(np.uint8)
 out = {}
-def rim_fill(rgb):
+def rim_fill(rgb, wide=False):
     """윤곽 근처는 옆면으로 길게 늘어나 보이므로, 조금 안쪽 색으로 채우고 고르게 해서 줄무늬를 없앤다"""
     inner = ndi.binary_erosion(fm, iterations=3 * K)
     f = fill_outside(rgb, inner); sm = cv2.GaussianBlur(f, (0, 0), 2.5 * K)
     w = cv2.GaussianBlur((~ndi.binary_erosion(fm, iterations=2 * K)).astype(np.float32), (0, 0), K)[..., None]
-    return (f * (1 - w) + sm * w).astype(np.uint8)
+    out = f * (1 - w) + sm * w
+    w2 = (1 - np.clip((zn - (0.40 if wide else 0.22)) / (0.45 if wide else 0.33), 0, 1))[..., None] * fm[..., None]            # 가파른 옆면 전체: 세로로 고르게 해 가로 줄무늬를 없앤다
+    return (out * (1 - w2) + cv2.GaussianBlur(out, (0, 0), 1.5 * K, sigmaY=(9 if wide else 5) * K) * w2).astype(np.uint8)
 
 
-F2, B2 = rim_fill(front).astype(np.float32), rim_fill(backw).astype(np.float32)
-Fs, Bs = cv2.GaussianBlur(F2, (0, 0), 1.5 * K), cv2.GaussianBlur(B2, (0, 0), 1.5 * K)
+F2, B2 = rim_fill(front).astype(np.float32), rim_fill(backw, True).astype(np.float32)   # 뒤 사진은 줄마다 늘여 맞춘 것이라 옆면을 더 넓게 고른다
+Fs, Bs = cv2.GaussianBlur(F2, (0, 0), 1.5 * K, sigmaY=5 * K), cv2.GaussianBlur(B2, (0, 0), 1.5 * K, sigmaY=5 * K)
 mixF, mixB = (F2 * (1 - side) + Bs * side).astype(np.uint8), (B2 * (1 - side) + Fs * side).astype(np.uint8)
 for name, rgb in (('front', mixF), ('back', mixB)):
     buf = io.BytesIO(); Image.fromarray(np.dstack([rgb, alpha]), 'RGBA').save(buf, 'WEBP', quality=90, method=6); out[name] = ('webp', buf.getvalue())
