@@ -715,7 +715,7 @@
       },
       {
         id: 'human',
-        model: '성별·얼굴·옷이 없는 마네킹입니다.',
+        model: '실제 사람의 앞모습과 뒷모습 사진 두 장을 부풀려 만든 모형이라, 옆에서 본 두께와 옆모습은 어림입니다. 사진 속 인물의 키는 알 수 없어 성인 평균 1.75 m로 맞췄습니다. (사진: Jhenderson777, 위키미디어 공용, CC BY-SA 4.0)',
         name: '인간 (성인 평균)',
         enName: 'Human',
         category: '일상 · 생명 · 건축',
@@ -2426,7 +2426,7 @@
           const e = material && material.emissiveColor;
           const lum = e ? 0.2126 * e.r + 0.7152 * e.g + 0.0722 * e.b : 0;
           const lit = material && material.diffuseTexture && !material.emissiveTexture;
-          if (!e || lit || lum < 0.3 || /earth|moon|jupiter/i.test(mesh.name)) result.set(0, 0, 0, 1);
+          if (!e || lit || lum < 0.3 || /earth|moon|jupiter|human/i.test(mesh.name)) result.set(0, 0, 0, 1);
           else result.set(e.r, e.g, e.b, material.alpha);
         };
 
